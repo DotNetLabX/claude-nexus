@@ -1,8 +1,7 @@
 ---
 name: create-service-claude-md
-description: Architect-only. Captures every axis needed to scaffold a new service and writes src/Services/{Name}/CLAUDE.md. Use when an architect has decided a new service and needs to capture its axes before the developer scaffolds it (run before the Developer's create-service skill).
+description: Architect-only. Captures every axis needed to scaffold a new service and writes src/Services/{Name}/CLAUDE.md. Use when an architect planning a feature has decided a new service - run while planning, before the plan is written, so the build starts from the create-service Developer skill.
 user-invocable: true
-disable-model-invocation: true
 ---
 
 # Create Service CLAUDE.md (Architect Reference)
@@ -18,7 +17,7 @@ This skill is for the **Architect agent only**. It produces `src/Services/{Name}
 
 ## When to use
 
-When a new service has been decided (via `system-design` or direct discussion with the user) and the Architect needs to capture the decisions before handing off to the Developer.
+When a new service has been decided while planning a feature (via `system-design` or the design conversation) — run before the plan is written, so the plan's build starts at `create-service` with no step that waits for the guide.
 
 Confirm first that the unit is a service by the kinds below — a unit that could not stand alone is a module, captured by `create-module-claude-md` instead.
 
@@ -51,11 +50,11 @@ the count, because they cross deployables.
 
 3. **Ask the user about every unanswered axis in one batch.** No sequential Q&A — one consolidated question. Do not write the file yet.
 
-4. **Confirmation step.** Present the full captured axis list back to the user: "Here's what I captured — any changes?" Wait for the user to confirm or correct.
+4. **Confirmation step.** Present the full captured axis list back to the owner: "Here's what I captured — any changes?" — one of your planning questions, asked before the plan is written. Wait for the owner to confirm or correct. In a run the owner has left (→ `agents-workflow.md` § Owner-away runs), neither this question nor any question the workflows ask is put: take each axis from the plan or the design, else your own recommendation, write the file, and put the values on the run's list for the owner to check.
 
 5. **Write the CLAUDE.md file** — follow `workflows/WriteClaudeMd.md`. Output path: `src/Services/{Name}/CLAUDE.md`.
 
-6. **Tell the user:** "Service CLAUDE.md ready at `src/Services/{Name}/CLAUDE.md`. The Developer can now run `/create-service {Name}`."
+6. **Report** — the plan names `src/Services/{Name}/CLAUDE.md`, and its first build step for the service runs `create-service {Name}`.
 
 ## Arguments
 

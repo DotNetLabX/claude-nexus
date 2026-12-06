@@ -11,9 +11,10 @@
  * The tests stage's two passes are counted in `{slug}.passes.json` beside it, which `--restart` leaves (stageTests).
  *
  * The result is plain text, one line per stage and a last line, at most 40 lines; what is cut is kept beside the
- * state. A finished `after` call whose commit reached the default branch, in a repo whose full suite is on, adds two
- * lines after it: the owner ask, then the `main-run.js request` the full run on that branch is owed by, with that
- * commit as `--commit` (owedRun). Exit 0 done or ended at `--until`, 3 stopped for the caller, 2 refused with nothing changed.
+ * state. A merge stage that landed, or that the caller settled, prints under its line the call that deletes the
+ * branch's folder (lib/removal-call.js). A finished `after` call whose commit reached the default branch, in a repo
+ * whose full suite is on, adds two lines after it: the owner ask, then the `main-run.js request` the full run on that
+ * branch is owed by, with that commit as `--commit` (owedRun). Exit 0 done or ended at `--until`, 3 stopped for the caller, 2 refused with nothing changed.
  */
 const fs = require('fs');
 const path = require('path');
@@ -26,6 +27,9 @@ const { staleRegistries, advisoryMessage } = require('./registry-stamp');
 const { untouchedTimeouts } = require('./run-verdict');
 const { fullSuiteOn } = require('./full-suite');
 const { stagesOf, isAssignment } = require('./test-runners');
+const { scriptAlone } = require('./acting-alone');
+const { protectedBranches } = require('./push-target');
+const { removalCall } = require('./removal-call');
 
 const SCRIPTS = path.join(__dirname, '..');
 const STAGES = {
@@ -779,16 +783,16 @@ function stageMerge(ctx) {
   if (!ctx.flags.merge) return { status: 'skipped', why: 'not asked' };
   const data = ctx.state.data;
   const name = ctx.deflt.name;
+  const landedAs = (res) => { data.merged = true; return { ...res, notes: [removalCall(ctx.branch)], keep: true }; };
   if (data.mergeUnverified) {
     if (!ctx.flags.settled) return unverified(ctx, data.mergeUnverified);
     data.mergeCommit = data.mergeUnverified.commit || null;
     data.mergeUnverified = null;
-    data.merged = true;
-    return { status: 'done', why: 'settled by the caller' };
+    return landedAs({ status: 'done', why: 'settled by the caller' });
   }
   const checkout = checkoutOf(ctx, name);
   if (!checkout) {
-    if (ctx.flags.settled) { data.merged = true; return { status: 'done', why: 'settled by the caller' }; }
+    if (ctx.flags.settled) return landedAs({ status: 'done', why: 'settled by the caller' });
     return { status: 'stopped', why: `no checkout holds ${name}; merge by hand`, next: 'merge by hand, then call again with --settled' };
   }
   const r = ctx.run(process.execPath, [path.join(SCRIPTS, 'merge-close.js'), '--branch', ctx.branch, '--message-file', ctx.messageFile, '--repo', checkout], { cwd: ctx.root });
@@ -799,20 +803,18 @@ function stageMerge(ctx) {
   const landed = Boolean(result && result.commit && tip === result.commit);
   if (landed && r.status === 0) {
     data.mergeCommit = result.commit;
-    data.merged = true;
-    return { status: 'done', why: `merged as ${short(result.commit)}` };
+    return landedAs({ status: 'done', why: `merged as ${short(result.commit)}` });
   }
   if (landed && r.status === 3) {
     data.mergeCommit = result.commit;
-    data.merged = true;
     const behind = Array.isArray(result.behind) ? result.behind : [];
-    return {
+    return landedAs({
       status: 'stopped',
       finish: true,
       why: `merged as ${short(result.commit)}; some files of that checkout are behind`,
       list: [...behind.map((b) => `${b.path} — ${b.why || 'behind'}`), `backup: ${result.backup || 'none'}`],
       next: `bring those files of ${checkout} up to date by hand, then call again`,
-    };
+    });
   }
   data.mergeUnverified = { commit: (result && result.commit) || '', tip, checkout, diagnostic: firstLine(r.stderr || r.stdout) };
   return unverified(ctx, data.mergeUnverified);
@@ -820,20 +822,27 @@ function stageMerge(ctx) {
 
 function stagePush(ctx) {
   if (ctx.campaign) return { status: 'skipped', why: 'a campaign unit never pushes' };
-  if (!ctx.flags.push) return { status: 'skipped', why: 'not asked' };
   const data = ctx.state.data;
   const name = ctx.deflt.name;
+  const ref = data.merged || !ctx.offDefault ? name : ctx.branch;
   // The remote is what the resolver's ref holds before the branch's own name, which may itself hold a slash.
   const ref0 = typeof ctx.deflt.ref === 'string' ? ctx.deflt.ref : '';
   const remote = ref0 !== name && ref0.endsWith(`/${name}`) ? ref0.slice(0, -(name.length + 1)) : 'origin';
+  if (scriptAlone({ roots: [ctx.root, ctx.tree], env: ctx.env, sessionId: ctx.flags.session })
+      && protectedBranches(ctx.tree, remote, (args) => {
+        const result = ctx.git(args);
+        return result.status === 0 ? result.stdout.trim() : null;
+      }).has(ref)) {
+    return { status: 'held', why: `push owed: ${ref} to ${remote}` };
+  }
+  if (!ctx.flags.push) return { status: 'skipped', why: `not asked: ${ref} to ${remote}` };
   const fetched = ctx.git(['fetch', '-q', remote, name]);
   if (fetched.status !== 0) return { status: 'stopped', why: `git fetch failed: ${firstLine(fetched.stderr)}`, next: 'fix what git names, then call again' };
   const ahead = parseInt(ctx.git(['rev-list', '--count', `${name}..${remote}/${name}`]).stdout, 10);
   if (ahead > 0) {
     return { status: 'stopped', why: `catch-up owed — ${remote}/${name} has ${ahead} commit${ahead === 1 ? '' : 's'} ${name} lacks`, next: `catch up by ${CLOSE_GATE}, then call again` };
   }
-  const ref = data.merged || !ctx.offDefault ? name : ctx.branch;
-  const pushed = ctx.git(['push', '-q', remote, ref]);
+  const pushed = ctx.git(['push', '-q', remote, `refs/heads/${ref}:refs/heads/${ref}`]);
   if (pushed.status !== 0) return { status: 'stopped', why: `git push refused: ${firstLine(pushed.stderr || pushed.stdout)}`, next: 'settle what git names, then call again' };
   data.pushedRef = ref;
   return { status: 'done', why: `pushed ${ref} to ${remote}` };
@@ -856,13 +865,13 @@ function madeLine(ctx) {
 
 // The full run a commit that reached the default branch owes on it (main-run.js): the merge this call made, else the
 // closing commit of a close on the default branch itself, else that branch's tip; none for a campaign unit, a close
-// that did not merge, or a repo whose full suite is off. Owed only on the owner's yes, so the ask comes first.
+// that did not merge, or a repo whose full suite is off. The catalogue's decision governs whether to start it.
 function owedRun(ctx) {
   if (ctx.campaign || !fullSuiteOn(ctx.root)) return '';
   const d = ctx.state.data;
   const commit = d.merged ? d.mergeCommit || ctx.deflt.name : !ctx.offDefault ? d.closingCommit || ctx.deflt.name : '';
   if (!commit) return '';
-  return 'close-run: the full suite is on in this repository (features.fullSuite) — ask the owner first (the catalogue\'s full suite after merge) and start this only on a yes\n'
+  return 'close-run: the full suite is on in this repository (features.fullSuite) — with the owner present and auto off, ask the owner first (the catalogue\'s full suite after merge); with autoRoutineQuestions on, take the recommendation if the owner is present. With the owner away, use the away line. Start this only when the decision is to run it.\n'
     + `next: start in the background — node "${slash(path.join(SCRIPTS, 'main-run.js'))}" request --slug ${ctx.slug} --session ${ctx.flags.session} --commit ${commit}`;
 }
 

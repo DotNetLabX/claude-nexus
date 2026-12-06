@@ -8,8 +8,8 @@ description: "Declare a repo's verify roles (build / unit / premerge / full / mu
 The solo closes each change with **one call** of the declared `unit` command, through
 `verify-run.js --profile fast`, a developer's step runs go through the runner it names, the close runs `premerge` before the merge, and `full` runs once on the default branch after it and keeps a record — but only
 in a repo that has **declared** those commands. The plugin never guesses them: they are the repo's
-facts. This recipe writes them, once — with the owner, or by the unattended path below when the
-owner is away.
+facts. This recipe writes them once, with the owner or by the unattended path below. The latter
+applies when the owner is away or the catalogue's `verify-roles declaration` entry takes its auto clause.
 
 ## Steps
 
@@ -96,21 +96,25 @@ owner is away.
    asks each test stage for its tool's results file and reads it, and an output the stage already
    names gets a copy. Keep `--blame-hang-timeout` on its `dotnet test` stage — without it a stuck test
    is never told apart, and runs to the full-run limit.
-3. **Run each role command once through the runner** — `verify-run.js --role {r}`; for `unit`
-   `verify-run.js --role unit --timeout-ms 110000`, since no step limit is set yet and the bare form
-   would cut at the 90 s default; and for `full`
-   `verify-run.js --role full --slug declare-verify-roles --timeout-ms 1800000`, since no full-run
-   limit is set yet and the bare form would cut at the default limit (the session's plugin-paths block carries
-   the runner's resolved path). The runner reads the roles from `.claude/verify.json`, so write the
-   proposed `roles` block there first (Write tool) and correct it in place as you go; step 5
-   completes the file. **Before timing `full`**, ask the composer whether it carries a filter clause:
+3. **Run each role command once through the runner.** Use the absolute path of the settled tree where
+   you are declaring the roles for every timing call, including retries and the joined `unit` command.
+   Run `verify-run.js --role {r} --tree "{tree}"`. For `unit`, use
+   `verify-run.js --role unit --tree "{tree}" --timeout-ms 110000` because the unset step
+   limit otherwise defaults to 90 s. For `full`, use
+   `verify-run.js --role full --tree "{tree}" --slug declare-verify-roles --timeout-ms 1800000`
+   because the full-run limit is still unset (the session's plugin-paths block carries the runner's
+   resolved path). Write the proposed `roles` block into that tree's `.claude/verify.json` first
+   (Write tool) and correct it in place as you go. Step 5 completes the file. **Before timing `full`**,
+   ask the composer whether it carries a filter clause:
    `node "{plugin}/hooks/scripts/lib/compose-test-command.js" filtered -- "{full}"`. `true` — a
    clause such as `--filter`, `--filter-not-trait` or `-x` — means `full` is not complete: re-propose
    it without the clause and time that. **After the exclusion join**, time `unit` again; the number
-   you keep is the joined command's. Paste, for each role, **its exit code and how long it took** (the record's
+   you keep is the joined command's. Paste, for each role, **its exit code and how long it took** (with the record's
    `verdict` and `duration_ms`) — the elapsed time is half the result, and a recipe that never asks
-   for it is how an over-broad declaration gets written in good faith. A role that fails here must not be declared
-   as-is: fix the command or leave the key out and say why. **A proposed `unit` command cut
+   for it is how an over-broad declaration gets written in good faith. Keep a role only when the
+   record for its proposed command in the declared `tree` has `verdict: "pass"`. `undeclared`
+   can exit zero without timing anything. If a role does not pass, fix the command or leave the key
+   out and say why. **A proposed `unit` command cut
    at 110 s (`reason: "timeout"`) or measuring over 110 s is re-proposed narrower before it is
    written** — cut the path, the
    filter or the project set, and time it again. The user may override the bound; when they do, say
@@ -204,23 +208,30 @@ owner is away.
    tags that do not exist yet is harmless) and switches on the fast stop. From then on each step
    close labels the tests it ran.
 
-## With the owner away
+## With the owner away or auto on
 
-A run with the owner away whose repo declares no `roles.unit` declares them by this path, as the
-catalogue's `verify-roles declaration` entry says. Nothing in it is asked.
+A run whose repo declares no `roles.unit` takes this path with the owner away or with the owner
+present and `autoRoutineQuestions` on, as the catalogue's `verify-roles declaration` entry says.
+Run it in the settled build tree after branch pre-flight and before the first developer starts.
+This path requires no approval turn.
 
 - Steps 1 to 3 run as written, but the proposal is not shown for approval: step 3's timing run proves
   it instead — it writes the proposed roles into `.claude/verify.json` before it runs them — and step
-  3's bounds hold, with no override.
+  3's bounds hold, with no override. Pass that same tree to every timing call and keep only roles
+  whose proposed commands record `pass` in that tree, as step 3 requires.
 - A role whose command fails its timing run is taken out of the file again. Where no role is left
   working, the file is restored to what it was before this pass — removed, where there was none — and
   `summary.md` names the roles `undeclared`.
 - Step 4 is not asked: the commit strategy takes its default, and no `commitStrategy` key is written.
-- Step 5 writes the file as usual. The declaration is a listed point, its answer
-  `presumed (proceed-default), not user-confirmed`, naming each role with its measured time
-  (→ agents-workflow.md § Owner-away runs).
-- In place of step 6, the file is kept on the feature's branch with the run's work, never on the
-  default branch, and the invitation to tag slow tests goes on the list.
+- Step 5 writes the file as usual. With the owner away, the declaration is a listed point, its
+  answer `presumed (proceed-default), not user-confirmed`, naming each role with its measured time
+  (→ agents-workflow.md § Owner-away runs). Under auto, report the declaration and measured roles
+  on its own line where work next stops, as the catalogue directs.
+- In place of step 6, with the owner away keep the file on the feature's branch with the run's
+  work, never on the default branch. The invitation to tag slow tests goes on the away list.
+  Under auto, keep the file in the settled build tree and include it in the feature's own commit,
+  including when the build stays on the default branch. Continue pre-flight and include the
+  invitation to tag slow tests in the next report without waiting for a reply.
 
 A campaign unit takes none of this: it never declares and never writes the file. Its coordinator
 declares the roles at the campaign's preparation, and the unit reads its worktree's copy.

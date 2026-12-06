@@ -19,6 +19,9 @@
  * has the Codex entry's shape (lib/codex-entry.js), it comes back in `seats` as the role's seat setting; any
  * other joins `ignored` with its reason.
  *
+ * CODEX FAMILIES. Resolve them when a caller uses a model, against the account's list at that point.
+ * The preset itself retains the names as configured.
+ *
  * LOCKED WRITES. Every script writer of the profile file and of `.claude/nexus-agents.json` goes through
  * `writeProfile` or `updateRepoConfig`: a lock file beside the target, a re-read, only the change applied,
  * a temp file renamed into place. The lock (lib/file-lock.js) is each write's own, and a writer removes only its
@@ -187,6 +190,10 @@ function refusedReaderFor(preset) { return presetOf(preset).refusedReader || nul
 function consentPresets() { return presetNames().filter((n) => presetOf(n).claudeFamilies.some((f) => !presetOf(CONSENT_BASELINE).claudeFamilies.includes(f))); }
 
 const CODEX = 'codex';
+const CODEX_FAMILIES = new Set(TABLE.codexFamilies);
+const VERSIONED_CODEX = /^gpt-(\d+(?:\.\d+)*)-([a-z]+)$/i;
+const codexFamilyName = (model) => typeof model === 'string' && CODEX_FAMILIES.has(model.toLowerCase());
+const codexModelKey = (model) => model?.toLowerCase() ?? null;
 const readerFamily = (model) => familyOf(model) || CODEX;
 const readerSlot = ({ model, effort }) => {
   const family = readerFamily(model);
@@ -209,9 +216,54 @@ function codexAccount(env = process.env) {
   return { codexModels: codexModels.length ? codexModels : undefined, codexDefault };
 }
 
+function compareVersions(left, right) {
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const difference = (left[i] ?? 0) - (right[i] ?? 0);
+    if (difference) return difference;
+  }
+  return 0;
+}
+
+function resolveCodexModel(model, codexModels) {
+  if (!codexFamilyName(model)) return model;
+  const family = model.toLowerCase();
+  let newest = null;
+  let version = [];
+  for (const slug of codexModels || []) {
+    const match = VERSIONED_CODEX.exec(slug);
+    if (match?.[2].toLowerCase() !== family) continue;
+    const candidate = match[1].split('.').map(Number);
+    if (newest === null || compareVersions(candidate, version) > 0) {
+      newest = slug;
+      version = candidate;
+    }
+  }
+  return newest;
+}
+
+function codexAuthorMatches(model, author, { codexModels, codexDefault } = {}) {
+  if (codexEntry.readsCodex(author)) return true;
+  const reader = codexEntry.readsCodex(model) ? codexDefault : model;
+  const resolved = resolveCodexModel(reader, codexModels);
+  if (!resolved || codexEntry.readsCodex(resolved)) return true;
+  const namedAuthor = resolveCodexModel(author, codexModels);
+  const identity = codexModelKey(resolved);
+  return namedAuthor === null
+    ? VERSIONED_CODEX.exec(identity)?.[2] === codexModelKey(author)
+    : identity === codexModelKey(namedAuthor);
+}
+
+function codexListEntry(list, model, codexModels) {
+  const resolvedMatch = list.find((entry) => resolveCodexModel(entry.model, codexModels) === model);
+  if (resolvedMatch) return resolvedMatch;
+  const family = VERSIONED_CODEX.exec(model)?.[2].toLowerCase();
+  return CODEX_FAMILIES.has(family) ? list.find((entry) => entry.model.toLowerCase() === family) : undefined;
+}
+
 function eligibleCodex(entry, codexModels) {
-  return readerFamily(entry.model) === CODEX
-    && (entry.model === CODEX || !codexModels || codexModels.includes(entry.model));
+  if (readerFamily(entry.model) !== CODEX) return false;
+  const model = resolveCodexModel(entry.model, codexModels);
+  return model !== null && (model === CODEX || !codexModels || codexModels.includes(model));
 }
 
 function readersFor(resolved, job, {
@@ -219,13 +271,21 @@ function readersFor(resolved, job, {
 } = {}) {
   const { preset } = resolved;
   const list = resolved.lists?.[job];
+  const resolve = (model) => resolveCodexModel(model, codexModels);
   const authorFamilies = new Set(authors.map(readerFamily));
-  const modelOf = (slot) => slot.model === CODEX ? codexDefault || CODEX : slot.model;
-  const authorMatch = (slot) => slot.family === CODEX ? authors.includes(modelOf(slot)) : authorFamilies.has(slot.family);
-  const unknownCodex = authors.includes(CODEX)
-    || (authorFamilies.has(CODEX) && !codexDefault && (!list || list.some((entry) => entry.model === CODEX)));
+  const account = { codexModels, codexDefault };
+  const codexAuthors = authors.filter((model) => readerFamily(model) === CODEX).map((model) => resolve(model) ?? model);
+  const unresolvedAuthors = codexAuthors.filter(codexFamilyName);
+  const matches = (slot, model) => codexAuthorMatches(slot.model, model, account);
+  const authorMatch = (slot) => slot.family === CODEX
+    ? codexAuthors.some((model) => matches(slot, model))
+    : authorFamilies.has(slot.family);
+  const unknownCodex = codexAuthors.some(codexEntry.readsCodex)
+    || (!codexDefault && codexAuthors.some((model) => !codexFamilyName(model))
+      && (!list || list.some((entry) => entry.model === CODEX)));
   const allowed = (slot) => !dropped.includes(slot.family)
-    && (slot.family !== CODEX || (codex !== 'absent' && !unknownCodex));
+    && (slot.family !== CODEX || (codex !== 'absent' && !unknownCodex
+      && !unresolvedAuthors.some((model) => matches(slot, model))));
   const legacySlot = (model) => readerSlot({ model, effort: effortFor(preset, readerFamily(model), { seat: true }) });
 
   if (!resolved.lists) {
@@ -234,25 +294,38 @@ function readersFor(resolved, job, {
     return { slots: pair?.slice(0, count) || [], authorLeads: false };
   }
 
-  const candidates = (list || []).map(readerSlot).filter((slot) => allowed(slot)
+  const entries = list || [];
+  const candidates = entries.map((entry) => ({ ...entry, model: resolve(entry.model) }))
+    .filter((entry) => entry.model !== null).map(readerSlot).filter((slot) => allowed(slot)
     && (slot.family !== CODEX || eligibleCodex(slot, codexModels)));
   const independent = candidates.filter((slot) => !authorMatch(slot));
   const slots = [];
+  const deferred = [];
   const canAdd = (slot) => slots.length < count && !slots.some((seated) => seated.family === slot.family);
-  for (const model of pick) {
+  for (const [index, requested] of pick.entries()) {
+    const model = resolve(requested);
+    if (model === null) continue;
     const family = readerFamily(model);
+    const entry = family === CODEX ? codexListEntry(entries, model, codexModels)
+      : entries.find((item) => item.model === model || item.model === family);
     const slot = model === CODEX
       ? independent.find((entry) => entry.family === CODEX) || legacySlot(CODEX)
-      : readerSlot({ model, effort: (list || []).find((entry) => entry.model === model || (family !== CODEX && entry.model === family))?.effort ?? null });
-    if (allowed(slot) && (slot.model !== CODEX || codexDefault || !authorFamilies.has(CODEX)) && canAdd(slot)) slots.push(slot);
+      : readerSlot({ model, effort: entry?.effort ?? null });
+    if (!allowed(slot) || (slot.model === CODEX && !codexDefault && authorFamilies.has(CODEX)) || !canAdd(slot)) continue;
+    if (slots.length === 0 && index > 0 && authorMatch(slot)) {
+      deferred.push(slot);
+      continue;
+    }
+    slots.push(slot);
   }
   for (const slot of independent) {
     if (canAdd(slot)) slots.push(slot);
   }
-  const authorLeads = authorFill && slots.length === 0 && candidates.some(authorMatch) && count > 0;
-  if (authorFill) {
-    for (const slot of candidates) {
-      if (authorMatch(slot) && canAdd(slot)) slots.push(slot);
+  const authorSlots = authorFill ? [...deferred, ...candidates.filter(authorMatch)] : deferred;
+  const authorLeads = authorFill && slots.length === 0 && authorSlots.length > 0 && count > 0;
+  if (slots.length || authorFill) {
+    for (const slot of authorSlots) {
+      if (canAdd(slot)) slots.push(slot);
     }
   }
   return { slots, authorLeads };
@@ -365,11 +438,15 @@ function profileDir(env = process.env) {
 }
 const profileFile = (env) => path.join(profileDir(env), PROFILE_REL);
 
-function readJsonObject(file) {
-  try { return objectOr(JSON.parse(fs.readFileSync(file, 'utf8'))) || {}; } catch { return {}; }
+function parseProfile(text) {
+  return JSON.parse(text.replace(/^\uFEFF/, ''));
 }
 
-function readProfile(env = process.env) { return readJsonObject(profileFile(env)); }
+function readJsonObject(file, parse = JSON.parse) {
+  try { return objectOr(parse(fs.readFileSync(file, 'utf8'))) || {}; } catch { return {}; }
+}
+
+function readProfile(env = process.env) { return readJsonObject(profileFile(env), parseProfile); }
 
 /**
  * The preset in force, its source, the repo values the consent guard ignored, the guarded repo jobs and
@@ -500,7 +577,7 @@ function writeProfile(patch, env = process.env) {
     const text = readTextOrNull(file);
     let current = {};
     if (text !== null) {
-      try { current = JSON.parse(text); } catch (e) { throw new Error(`${file} does not parse (${e.message}) — repair or delete it, then run this again`); }
+      try { current = parseProfile(text); } catch (e) { throw new Error(`${file} does not parse (${e.message}) — repair or delete it, then run this again`); }
       if (!objectOr(current)) throw new Error(`${file} is not a JSON object — repair or delete it, then run this again`);
     }
     const next = { ...current };
@@ -539,6 +616,6 @@ function setRepoKey(root, key, value) {
 module.exports = {
   AS_TODAY, table, families, familyPattern, familyOf, presetNames, presetName, pairsFor, thirdReaderFor, pairToken,
   seatFor, codexFallbackFor, effortFor, agentRole, gearEffortFamily, neverSuggested, authorModel, refusedReaderFor, standardModelFor,
-  describeRows, perRoleText, GEAR_AUTHORS, NO_ROLE_AUTHOR, readersFor, codexAccount, eligibleCodex,
+  describeRows, perRoleText, GEAR_AUTHORS, NO_ROLE_AUTHOR, readersFor, codexAccount, eligibleCodex, resolveCodexModel, codexListEntry, codexAuthorMatches, codexModelKey,
   profileDir, profileFile, readProfile, writeProfile, resolvePreset, updateRepoConfig, setRepoKey,
 };

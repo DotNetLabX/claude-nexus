@@ -20,8 +20,10 @@
 //   W2  description longer than 1024 chars — bloats every auto-invocation scan
 //   W3  SKILL.md body over 500 lines — suggest a progressive-disclosure references/ split
 //   W4  a cited references/*.md that itself cites another references/ file (canon: one level deep)
-//   W5  stack-extension SKILL.md (plugin dir suffix -dotnet/-flutter/-cpp/-php) lacks a `## Assumes` heading — see skill-recipe §4
-//   W6  stack-extension description lacks a case-insensitive `use when` substring — the step-shape discoverability trigger
+//   W5  source-tree stack-extension SKILL.md (plugin dir suffix -dotnet/-flutter/-cpp/-php) lacks a `## Assumes` heading — see skill-recipe §4
+//   W6  source-tree stack-extension description lacks a case-insensitive `use when` substring
+//   W7  non-stack description lacks the word "when" or "whenever" (case-insensitive)
+//   W8  SKILL.md body over 5,000 words, counted by whitespace with code included
 // Errors exit 1; warnings alone exit 0; no arguments exits 2.
 import { readFileSync, existsSync } from 'node:fs';
 import { join, basename, resolve, dirname } from 'node:path';
@@ -53,23 +55,58 @@ function isFileShaped(ref) {
 
 let failed = false;
 
-// F18 — a stack-extension plugin is identified by its plugin DIRECTORY suffix. The plugin dir is
-// the path segment immediately above `skills/` in the resolved path (the script has no other
-// plugin-dir concept). Split on BOTH separators — this repo runs on win32, where resolve() yields
-// backslash-separated paths. Suffix-based, so it survives the gen-omni token swap (omni-dotnet
-// keeps the suffix) and auto-covers future stack adapters. In a consuming project the segment
-// above skills/ is the version dir, so W5/W6 never fire against the read-only cache (by design).
-function stackPluginDir(resolvedDir) {
-  const segs = resolvedDir.split(/[\\/]/);
-  const i = segs.lastIndexOf('skills');
-  return i > 0 ? segs[i - 1] : null;
+function skillPluginLayout(resolvedDir) {
+  const segments = resolvedDir.split(/[\\/]/);
+  const skillsIndex = segments.lastIndexOf('skills', segments.length - 2);
+  const parent = segments[skillsIndex - 1] ?? '';
+  const cached = /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(parent);
+  const plugin = cached ? segments[skillsIndex - 2] : parent;
+  return { cached, stack: /-(dotnet|flutter|cpp|php)$/.test(plugin ?? '') };
+}
+
+const quotedScalar = /^(?:"((?:[^"\\]|\\[\s\S])*)"|'((?:[^']|'')*)')(?=[ \t]*(?:#|\n|$))/;
+const flowLineBreak = /(?:[ \t]*\n)+[ \t]*/g;
+const foldLineBreak = (breaks) => '\n'.repeat(breaks.split('\n').length - 2) || ' ';
+const doubleQuotedEscapes = {
+  0: '\0', a: '\x07', b: '\b', t: '\t', '\t': '\t', n: '\n', v: '\v', f: '\f', r: '\r',
+  e: '\x1b', ' ': ' ', '"': '"', '/': '/', '\\': '\\', N: '\x85', _: '\xa0', L: '\u2028', P: '\u2029',
+};
+
+function decodeDoubleQuoted(value) {
+  return value.replace(/\\(?:\n[ \t]*|x[\da-fA-F]{2}|u[\da-fA-F]{4}|U[\da-fA-F]{8}|.)|(?:[ \t]*\n)+[ \t]*/g, (token) => {
+    if (!token.startsWith('\\')) return foldLineBreak(token);
+    if (token[1] === '\n') return '';
+    if (token.length > 2) {
+      const codePoint = Number.parseInt(token.slice(2), 16);
+      if (codePoint <= 0x10ffff) return String.fromCodePoint(codePoint);
+    }
+    return doubleQuotedEscapes[token[1]] ?? token;
+  });
+}
+
+function readScalar(lines) {
+  const raw = lines.join('\n').trimStart();
+  if (/^[|>]/.test(raw)) {
+    const [header, ...body] = raw.split('\n');
+    const indent = Number(header.match(/^[|>][+-]?([1-9])/)?.[1]) || body.find((line) => line.trim())?.search(/\S/) || 0;
+    const end = body.findIndex((line) => line.trim() && line.search(/\S/) < indent);
+    const content = end < 0 ? body : body.slice(0, end);
+    return { value: content.map((line) => line.trim()).join(header.startsWith('>') ? ' ' : '\n').trim(), plain: false };
+  }
+  const quoted = raw.match(quotedScalar);
+  if (quoted) {
+    const [, double, single] = quoted;
+    const value = single === undefined ? decodeDoubleQuoted(double) : single.replace(/''/g, "'").replace(flowLineBreak, foldLineBreak);
+    return { value: value.trim(), plain: false };
+  }
+  const value = lines.map((line) => line.replace(/(?:^|[ \t]+)#.*$/, '')).join('\n');
+  return { value: value.replace(flowLineBreak, foldLineBreak).trim(), plain: true };
 }
 
 for (const arg of args) {
   const dir = resolve(arg);
   const name = basename(dir);
-  const pluginDir = stackPluginDir(dir);
-  const isStackPlugin = pluginDir ? /-(dotnet|flutter|cpp|php)$/.test(pluginDir) : false;
+  const { stack: isStackPlugin, cached } = skillPluginLayout(dir);
   const repoRoot = findRepoRoot(dir);
   const errors = [];
   const warnings = [];
@@ -91,18 +128,25 @@ for (const arg of args) {
       errors.push('no frontmatter block (--- fenced) at the top of SKILL.md');
     } else {
       const data = {};
-      for (const line of fm[1].split(/\r?\n/)) {
+      const frontmatterLines = fm[1].split(/\r?\n/);
+      for (const [index, line] of frontmatterLines.entries()) {
         const kv = line.match(/^([A-Za-z_][\w-]*):\s*(.*)$/);
         if (kv) {
-          data[kv[1]] = kv[2].trim();
+          const [, key, rawValue] = kv;
+          const scalarLines = [rawValue];
+          if (key === 'description') {
+            for (const continuation of frontmatterLines.slice(index + 1)) {
+              if (/^\S/.test(continuation)) break;
+              scalarLines.push(continuation);
+            }
+          }
+          const { value, plain } = readScalar(scalarLines);
+          data[key] = key === 'description' ? value : rawValue.trim();
           // E9 — an unquoted plain scalar containing ": " is invalid strict YAML (it parses as a
           // nested mapping), so this lint would accept what `claude plugin validate --strict`
           // rejects. Quoted values and block scalars (|, >) are exempt — the colon is literal there.
-          const v = kv[2].trim();
-          const isQuoted = /^(['"])[\s\S]*\1$/.test(v);
-          const isBlock = /^[|>]/.test(v);
-          if (v && !isQuoted && !isBlock && /:\s/.test(v)) {
-            errors.push(`frontmatter ${kv[1]}: contains a colon-space in an unquoted value — strict YAML reads it as a nested mapping; wrap the whole value in double quotes or reword (use " - " or commas)`);
+          if (plain && /:\s/.test(value)) {
+            errors.push(`frontmatter ${key}: contains a colon-space in an unquoted value — strict YAML reads it as a nested mapping; wrap the whole value in double quotes or reword (use " - " or commas)`);
           }
         }
       }
@@ -119,11 +163,14 @@ for (const arg of args) {
       if (bodyLines > 500) {
         warnings.push(`SKILL.md body is ${bodyLines} lines (over 500) — split durable material into references/ for progressive disclosure, or record why the length is justified`);
       }
+      const bodyWords = body.match(/\S+/g)?.length ?? 0;
+      if (bodyWords > 5000) {
+        warnings.push(`SKILL.md body is ${bodyWords} words (over 5,000) — move detail into linked references or record why the length is justified`);
+      }
 
-      // W5/W6 (F18) — stack-extension authoring standards, warned only on stack-suffixed plugin
-      // dirs (core/analytics/notes are out of scope). WARN, never ERROR: the pre-standard estate
-      // would hard-fail as errors, so the warn list is the standard-retrofit worklist. skill-recipe §4.
-      if (isStackPlugin) {
+      // The stricter stack-extension authoring checks apply to the source tree. Installed stack
+      // skills are also excluded from W7 because their trigger standard is the one W6 checks.
+      if (isStackPlugin && !cached) {
         // W5 — must open with an `## Assumes` section (canonical greppable heading, first H2 after
         // the title). A free-form "Assumptions" paragraph is undetectable and does not satisfy it.
         if (!/^##\s+Assumes\b/m.test(text)) {
@@ -135,6 +182,8 @@ for (const arg of args) {
         if (data.description && !data.description.toLowerCase().includes('use when')) {
           warnings.push('stack-extension description should name the step-shapes plans use, phrased with a `Use when ...` trigger — see skill-recipe §4');
         }
+      } else if (!isStackPlugin && data.description && !/\bwhen(?:ever)?\b/i.test(data.description)) {
+        warnings.push('description should say when to use the skill (include "when" or "whenever")');
       }
     }
 

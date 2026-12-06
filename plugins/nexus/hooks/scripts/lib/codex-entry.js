@@ -6,8 +6,8 @@
  * `{ "model": "codex", "effort": "{level}", "codexModel": "{name}" }`, every key but `model` optional and no
  * other key allowed. `codexEntry` answers whether a value is one, the effort where it names a Codex level, and
  * the Codex model where the name has the shape — letters, digits, `.`, `_`, `:` and `-`, opening with a letter or
- * digit. The shape is the only check: no list of models is held here, and a well-shaped name is returned as
- * written. `textModel` says whether `model` is a string; a caller that takes a model only from a string `model`
+ * digit. This reader returns a well-shaped name as written. Callers resolve Codex families through
+ * lib/model-presets.js before choosing a model. `textModel` says whether `model` is a string; a caller that takes a model only from a string `model`
  * reads it.
  *
  * THE SEAT TABLE is `codex-seats.json` beside this file, read by nothing else: one row per pipeline role with
@@ -29,8 +29,8 @@
  *
  * `testSeam(name)` reads a test-only variable: its value only where NODE_TEST_CONTEXT is set, which `node --test`
  * sets and a session never does; else undefined, as for an empty value. Every NEXUS_CODEX_SEAT_TABLE,
- * NEXUS_CODEX_PLATFORM, NEXUS_CODEX_EXEC, NEXUS_CODEX_BOX, NEXUS_CODEX_VERSION_CMD, NEXUS_CODEX_TEMP_ROOTS and
- * NEXUS_CODEX_PROFILE_READ read goes through it.
+ * NEXUS_CODEX_PLATFORM, NEXUS_CODEX_EXEC, NEXUS_CODEX_BOX, NEXUS_CODEX_VERSION_CMD, NEXUS_CODEX_TEMP_ROOTS,
+ * NEXUS_CODEX_PROFILE_READ and NEXUS_QUESTION_PROFILE_READ read goes through it.
  */
 const fs = require('fs');
 const path = require('path');

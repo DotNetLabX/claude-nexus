@@ -5,6 +5,7 @@
     { "name": "sonnet", "cost": "medium", "checker": true },
     { "name": "haiku", "cost": "low", "checker": false }
   ],
+  "codexFamilies": ["astra", "sol", "terra", "luna"],
   "ranking": ["fable", "opus", "sonnet"],
   "standardRetry": { "Explore": "sonnet", "general-purpose": "sonnet", "Plan": "sonnet" },
   "presets": {
@@ -127,17 +128,17 @@
       "authorModel": { "model": "opus", "effort": "high" },
       "neverSuggested": ["fable"],
       "seats": {
-        "developer": { "model": "codex", "effort": "xhigh", "codexModel": "gpt-6.2-sol" },
-        "solo": { "model": "codex", "effort": "xhigh", "codexModel": "gpt-6.2-sol" }
+        "developer": { "model": "codex", "effort": "xhigh", "codexModel": "sol" },
+        "solo": { "model": "codex", "effort": "xhigh", "codexModel": "sol" }
       },
       "lists": {
-        "review": [{ "model": "gpt-6.2-astra", "effort": "xhigh" }, { "model": "gpt-6.2-sol", "effort": "xhigh" }, { "model": "opus", "effort": "high" }, { "model": "sonnet", "effort": "high" }],
-        "doneCheck": [{ "model": "gpt-6.2-astra", "effort": "xhigh" }, { "model": "gpt-6.2-sol", "effort": "xhigh" }, { "model": "opus", "effort": "high" }, { "model": "sonnet", "effort": "high" }],
-        "panel": [{ "model": "gpt-6.2-astra", "effort": "xhigh" }, { "model": "gpt-6.2-sol", "effort": "xhigh" }, { "model": "opus", "effort": "high" }, { "model": "sonnet", "effort": "high" }],
-        "research": [{ "model": "gpt-6.2-sol", "effort": "xhigh" }, { "model": "opus", "effort": "high" }, { "model": "sonnet", "effort": "high" }],
-        "general": [{ "model": "gpt-6.2-sol", "effort": "xhigh" }, { "model": "sonnet", "effort": "high" }],
-        "audit": [{ "model": "gpt-6.2-sol", "effort": "xhigh" }, { "model": "sonnet", "effort": "high" }],
-        "discovery": [{ "model": "gpt-6.1-terra", "effort": "medium" }, { "model": "sonnet", "effort": "medium" }]
+        "review": [{ "model": "astra", "effort": "xhigh" }, { "model": "sol", "effort": "xhigh" }, { "model": "opus", "effort": "high" }, { "model": "sonnet", "effort": "high" }],
+        "doneCheck": [{ "model": "astra", "effort": "xhigh" }, { "model": "sol", "effort": "xhigh" }, { "model": "opus", "effort": "high" }, { "model": "sonnet", "effort": "high" }],
+        "panel": [{ "model": "astra", "effort": "xhigh" }, { "model": "sol", "effort": "xhigh" }, { "model": "opus", "effort": "high" }, { "model": "sonnet", "effort": "high" }],
+        "research": [{ "model": "sol", "effort": "xhigh" }, { "model": "opus", "effort": "high" }, { "model": "sonnet", "effort": "high" }],
+        "general": [{ "model": "sol", "effort": "xhigh" }, { "model": "sonnet", "effort": "high" }],
+        "audit": [{ "model": "sol", "effort": "xhigh" }, { "model": "sonnet", "effort": "high" }],
+        "discovery": [{ "model": "terra", "effort": "medium" }, { "model": "sonnet", "effort": "medium" }]
       }
     }
   }

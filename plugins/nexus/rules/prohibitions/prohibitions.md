@@ -1,21 +1,21 @@
 # Nexus — always-on prohibitions
 
-Stop-signs, carried every session. Each line is the whole rule you need in the
-moment; the procedures live on demand — the pointer names the owning section, and the kernel's
-Read-Index resolves the path.
+Stop-signs, carried every session. Each line is the whole rule; the procedures live on demand — the
+pointer names the owning section, and the kernel's Read-Index resolves the path.
 
-- **Never self-elect a worktree or an isolation mode.** Electing a tree is an attended ask; the
-  Agent tool exposing an `isolation` parameter is not authorization, and unattended auto-branches.
+- **Never self-elect a worktree or an isolation mode.** Ask before electing a tree when attended,
+  or take the catalogue's recommendation with `autoRoutineQuestions` on. With the owner away,
+  follow the branch matrix. An `isolation` parameter gives no authorization.
   (→ agents-workflow.md § Branch Pre-Flight & Default-Branch Resolution — the matrix, Worktree duties)
 - **An approval is scoped to the facts you presented when you asked.** A fact found wrong — the
   size, the current behavior, what already shipped — re-opens it: stop and re-present, standing yes
   or not. (→ agents-workflow § All Agents; `prohibition-gate.js` refuses a file edit outside the session's stamped `.claude/approval-scope/{session id}.json` set)
-- **Never poll another agent's output file to infer its progress.** A 0-byte `output_file` is the
-  normal case, not a hang; wait on a real completion signal. (→ agents-workflow § All Agents)
+- **Never poll another agent's output file to infer its progress.** (→ agents-workflow § All Agents)
 - **Never let a spawned subagent make a git write — except a step commit through the plugin's
-  `commit-step.js` helper under a declared `per-step` strategy.** Committing, staging, branching and
-  stashing are otherwise the coordinating session's own act at close — pin it in the dispatch, then
-  do it yourself. (→ agents-workflow § All Agents; the prohibition gate refuses it)
+  `commit-step.js` helper under a declared `per-step` strategy.** Any other write is the main session's: pin it in the dispatch.
+  (→ agents-workflow § All Agents; the prohibition gate refuses it)
+- **Never ask for, offer or suggest publishing or deploying the software** — in a question, a report
+  or a closing line; the owner says when. Once they asked for one, that work's own questions stand.
 - **Never discard uncommitted work you cannot show is yours, even when told to.** Before `git checkout`/`restore`
   (incl. `.` and `-f`), `stash drop`/`clear`, `clean` or replacing a whole file that has uncommitted edits, find whose
   edits they are; not yours or unsure → name the files and ask, then follow the owner's answer.

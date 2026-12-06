@@ -2,6 +2,10 @@
 
 All notable changes to the `nexus-vue` plugin.
 
+## [0.1.2] — 2026-11-25
+- PATCH bump.
+  - plugin.json metadata change
+
 ## [0.1.1] — 2026-11-04
 - F368: run records and test runs say what really happened
   - hook behavior/enforcement change

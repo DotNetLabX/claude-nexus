@@ -83,7 +83,7 @@ const UNSTOPPED = (roles) => RELAY + 'This repo\'s ' + roles.map((r) => '"' + r 
 const RUNNER_MISSING = (runner, reason) => RELAY + 'This repo\'s tests run with the ' + runner + ' runner, but ' + reason + ', so a step\'s named-files and tied test runs fall back to the whole "unit" role and take longer. Install or update the language plugin for this repo\'s stack to restore them, or silence this with "declarationsNudge": false in .claude/nexus-agents.json.';
 
 const GEAR_OPT_OUT = ', or silence this with "gearNudge": false in .claude/nexus-agents.json.';
-const NO_GEAR = RELAY + 'This repo has no pipeline gear set, so every feature asks its process questions — how detailed the plan is, whether a critic reads it, who reads the code, who builds it — as before. Run "/nexus:gear" to see the gears side by side and set one ("off" keeps every question)' + GEAR_OPT_OUT;
+const NO_GEAR = RELAY + 'This repo has no pipeline gear set. Routine process choices, including who reads the code and who builds it, follow the current question mode. Run "/nexus:gear" to see the gears side by side and set one ("off" leaves those choices to the current question mode)' + GEAR_OPT_OUT;
 const MISSING_GEAR = (name) => RELAY + 'This repo\'s gear "' + name + '" (the "gear" key in .claude/nexus-agents.json) names no gear that exists here — deleted, mistyped, or a custom gear whose plugin is not installed — so the pipeline runs as if no gear were set. Run "/nexus:gear" to see the gears and set one' + GEAR_OPT_OUT;
 
 const short = (sha) => String(sha || '').slice(0, 7);

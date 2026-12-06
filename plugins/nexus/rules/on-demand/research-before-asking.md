@@ -65,10 +65,12 @@ Off, every change and question goes by the rules below, technical ones included,
   by the same test as any critique; its topic's turn in the walk carries the critique's `Change:` line.
 - **One topic per turn, in every stage.** On a source with the owner present, each turn takes up
   exactly one topic. Two turns are the exceptions: the first turn, which shows the topic table and
-  the first topic after it, and the Read turn, which shows every Read topic. The verdict reply to a
-  request for judgement (the bullet above) is not a turn of the walk. A reply that reacts and
+  the first topic after it, and the Read turn, which shows every Read topic and continues into
+  closing under auto. The verdict reply to a request for judgement (the bullet above) is not a turn
+  of the walk. A reply that reacts and
   also asks something gets its answer first — the answer is not the turn's topic — and the next topic
-  follows in the same turn. An explicit request to move on ("start the critique now", "just ask me")
+  follows in the same turn. Follow § Text form for related questions that share a message and for
+  replies that leave the current point open. An explicit request to move on ("start the critique now", "just ask me")
   is acted on, not answered.
 - **The first turn shows the topic table.** Four columns, in this order: number, type, topic, why —
   the why a few plain words. One row per topic, in the order the topics come up: the Decide rows,
@@ -90,44 +92,56 @@ Off, every change and question goes by the rules below, technical ones included,
   A skill may add a type for a kind of topic it runs.
 - **Each topic opens with one bold title line** holding its table number, its title and its type,
   the topic's text starting on the next line, never on the title line:
-  `**3. Moving the old links — Decide.**`
+  `**3. Moving the old links — Decide.**` A Decide topic in the text form uses its own title line.
 - **Critique every fix the source proposes.** A fix is a solution the source names together with
   what it is for. For each one: what holds, the hole if there is one, the alternative, and your
   confidence — one short line each, in prose, never a table. A critique that changes the fix is a
-  Decide topic and asks that change in the question box, in its own turn; one that finds the fix
-  sound is a Read topic. Every critique ends with one line: `Change: none`, or
+  Decide topic and asks that change in its own turn; one that finds the fix sound is a Read topic.
+  Every critique ends with one line: `Change: none`, or
   `Change: {what it adds, removes or replaces}`. A Read topic carries only `Change: none`; each change
-  a turn declares is asked in that turn's question box. An end-of-turn check refuses a turn that
-  breaks either.
+  a turn declares is asked in that turn's question box when using a box. An end-of-turn check
+  refuses a turn that breaks either rule. In the text form the check requires each change to have
+  its own topic and question in the final message.
 - **No move forward while a fix is uncritiqued.** Before you propose or ask for anything that moves
   past the source — taking the work on, a feature name, an intake, a plan, a build — list the
   source's fixes and check that each one has been critiqued. Until every one has, propose and ask for
-  none of these: they wait for the closing turn, a later turn than the last critique. A Decide topic
+  none of these: they wait for the closing turn, a later turn than the last critique unless auto
+  continues from the Read turn after showing those critiques. A Decide topic
   is no such move: it is asked in its own turn. This binds the walk: the verdict reply, which comes
   before the walk, may close with its one recommended next move; once the walk starts the bullet
   holds in full — no name, intake, plan or build is proposed again until the closing turn.
 - **The Decide turns, one topic each, in this order:** the owner's own decisions and your own
   questions; then the critiques that would change the source's fixes; then the asks held for later —
   a note claim, a permission, a decision met along the way. A Decide turn asks its topic's questions
-  in one question box, at most three (§ The owner-question contract), the facts and your
+  as § Text form directs, or in one question box, at most three (§ The owner-question contract), the facts and your
   recommendation in short prose above the box. A decision another answer already settles becomes a Read
   topic instead, said in one line. A topic found later joins the table, said in one line, and comes
-  in a turn of its own; one left unanswered is asked again before the spec or the plan is written.
+  in a turn of its own. With text disabled, ask any unanswered Decide question again before
+  writing the spec or plan. With text enabled, follow the reply rule in § Text form and wait for
+  the owner's decision before writing.
 - **The Read turn** comes after the last Decide turn. It runs only when there is a Read topic: a
   conversation with none has no Read turn, and the total does not count one. A Read topic that
   appears later — a decision another answer settled, an idea topic that closed with nothing chosen —
-  brings the Read turn in, the total growing by one, said in one line. It shows every Read topic, each with its title
-  line, one line of text and its `Change: none` line, and opens no question box: one plain line asks
+  brings the Read turn in, the total growing by one, said in one line. With auto off, it shows every
+  Read topic, each with its title line, one line of text and its `Change: none` line,
+  and opens no question box: one plain line asks
   the owner to reply "go on" or to name the points they disagree with. A point the owner names
-  becomes the next Decide turn.
-- **The closing turn** is the last turn of every conversation that ends in a spec or a plan, right
-  after the Read turn, or after the last Decide turn where there is none: one question box, at most
-  three questions, each with your recommendation and each asked as its catalogue entry — the
+  becomes the next Decide turn. With `autoRoutineQuestions` on, show the same Read material and continue
+  in the same turn without waiting. Fold any objection sent by message into the work where it then stands.
+- **The closing turn** ends every conversation that writes a spec or a plan. It comes right after
+  the Read turn, or after the last Decide turn where there is none. With auto on, continue from the
+  Read material into closing in the same turn. Take the routine answers and report them as
+  § Routine questions directs. Open a closing box only for an owner decision still due, such as a
+  checkpoint whose findings argue against its default. If the Options Panel runs under auto, ask
+  for the owner's choice of approach on its usual surface when the result is ready. With auto off,
+  open one question box of at most three questions, each with your recommendation and each asked
+  as its catalogue entry — the
   feature's name, where the work needs one; how the spec or the plan is reviewed (the PO and the
   architect); the plan type (the architect, where a full plan is expected) — or, in its place, the
   Options Panel offer (the architect, where the cost-of-being-wrong check flags the design), so the
   box never holds more than three. When the Options Panel is taken, the plan type moves to the turn
-  that shows the panel's result; when it is declined, to the turn right after the closing turn. A change typed into the closing box shows the box once more, its recommendations
+  that shows the panel's result for a box decision, or to the turn after the panel decision for a
+  text question. When the panel is declined, the plan type goes right after the closing turn. A change typed into the closing box shows the box once more, its recommendations
   re-derived. Asking to write early never skips the closing turn, and a conversation that writes no
   spec or plan has none. It is not a row of the table. Asks that decide whether the conversation runs
   at all — overwrite or resume an existing plan, a plan with no spec — come before the table and are
@@ -140,8 +154,10 @@ Off, every change and question goes by the rules below, technical ones included,
   disagreement, a topic found later, a new source, the plan-type turn that follows an Options Panel
   offer — and the turn says so in one line; it
   never shrinks, and `n` never goes back. A counted turn that drops out — a decision another answer
-  settled — is skipped over: `n` jumps past it and the total stays. After the progress line come only
-  the wait-or-stop line, then your role's footer; a side notice — a setup nudge, a version reminder —
+  settled, or the Read turn continuing directly into closing under auto — is skipped over: `n` jumps
+  past it and the total stays. After the progress line come only
+  the wait-or-stop line, then your role's footer on turns without text questions. On a text-question
+  turn put any role footer above the first text topic. A side notice — a setup nudge, a version reminder —
   goes above the progress line, never above the table.
 - **A later question gets its own answer, not the next topic.** A question the owner asks
   mid-conversation is answered at the level it was asked, and the reply takes up no further topic in
@@ -167,7 +183,7 @@ Off, every change and question goes by the rules below, technical ones included,
   - (a) the source's premise or the codebase decides it — answer it; the answer stands unless the
     owner overrules it;
   - (b) only the owner can decide it (preference, scope, authority) — give your recommendation and
-    ask it in the question box, as a Decide topic; the
+    ask it as a Decide topic on the surface § Text form directs; the
     spec is not Ready and the plan not signed off on it until the owner replies;
   - (c) anything else still undecided — decide it by recommendation, record it as a decision, list
     it for the owner; it never holds Ready or sign-off.
@@ -176,8 +192,8 @@ Off, every change and question goes by the rules below, technical ones included,
   one-way action).
 - **An answer is prose:** the answer, its confidence, one line of why — no question box; the owner
   overrules by reply, and a low-confidence answer says so plainly. **A Decide topic is prose and a
-  question:** the facts and your recommendation in prose, its question in the box under them — the
-  owner rules by reply there. **A reply that opens a question box stays short above it** — about
+  question:** follow § Text form when it applies. For a box, put the facts and recommendation in
+  prose, with its question in the box under them. **A reply that opens a question box stays short above it** — about
   eight lines at most, since an open box pushes longer text out of the owner's view: what the owner
   needs to answer goes in the box's own text (§ The owner-question contract), anything longer in an
   earlier reply.
@@ -202,17 +218,23 @@ owner must choose. A blocking question, the decision part of a checkpoint report
 **every agent that writes one**.
 
 **The switch.** The shaping rules of this section and of § Routine questions — the two forms, the line and
-sentence limits, the routine line, the plain-words lists and a relay's shape check — apply only in a repo
-that sets `features.nexusQuestionStyle` to the JSON `true` in `.claude/nexus-agents.json`, and only there
-does `owner-ask-gate.js` check an ask's shape. Off, the default, an ask is written in Claude Code's own
-style; it still carries a catalogued question's options and recommendation, the recommended option first
+sentence limits, the routine line, the plain-words lists and a relay's shape check — apply when the owner's
+`nexus/profile.json` in their Claude Code config folder sets top-level `nexusQuestionStyle` to the JSON `true`.
+The session-start and pipeline-role `Question switches` line reports both profile-only switches
+and `autoRoutineQuestions` with its source. A boolean in the session root's
+`.claude/nexus-agents.json` under `features` wins over the top-level `nexus/profile.json` setting,
+which is off by default. Follow the catalogue's auto rule with either question style. The gate's
+auto refusal requires the Nexus question style and a foreground question box with a routine line.
+`owner-ask-gate.js` checks an ask's shape only when the switch is on. Off, the default, an ask is written
+in Claude Code's own style; it still carries a catalogued question's options and recommendation, the recommended option first
 with its confidence clause, and a gear still answers its questions unasked.
 
 The obligations fall on the **writer** of the ask. A team lead relaying one is the last surface
 before the owner, so it also **checks** the shape — and on an agent-grade ask sends it back to the
 asker for a rewrite rather than authoring the gloss itself, which would need artifact knowledge the
 hub is barred from acquiring. That check's mechanics — its ordering against the Relay Contract and
-its unattended fork — belong to `team-lead.md` § Checkpoint Report Format, not here.
+its unattended fork — belong to `team-lead.md` § Checkpoint Report Format. The relay applies
+the live markup under § Text form when that surface is selected.
 
 The failure it prevents: an ask written in the pipeline's habitual register — internal numbering and
 project shorthand, unglossed — is unanswerable by the person who must answer it, and costs a full
@@ -323,7 +345,8 @@ paragraph, never as a sentence added to the box, and changes no limit.
 **One decision per question; at most three questions per call.** Several questions in one call are
 welcome. A question bundling two decisions is two questions, and a fourth question is a second call.
 Where the `research` skill (`nexus-pro`) is in your skill list, a research companion counts as one
-of the three, and is never the one displaced.
+of the three, and is never the one displaced. In a question box under auto, include the companion
+beside its remaining owner question.
 
 **Three principles the obligations serve.** Where a case above does not decide itself, decide it from
 these.
@@ -371,6 +394,7 @@ changes per surface is where the parts sit.
   Never widen or restructure the report's block to fit the ask.
 - **Prose fallback:** a decision request written in chat where no box can be shown — the question
   sentence, the paragraph and the options in markdown.
+- **Text form:** the attended message format below, selected by the two feature switches.
 
 On every surface that reaches the screen the parts are the same, and each surface's template markup
 — its headings, field names and list markers — is untouched; what a field holds follows this
@@ -383,12 +407,12 @@ puts no question to an owner, so the shaping duty has nothing to fire on there: 
 on a recommended default still writes its `questions.md` record, but as agent material, and an
 owner who opens it later asks an agent to explain it.
 
-**What the boundary checks, and what it cannot.** The decidable part is checked where the ask is
+**What the boundary checks, and what it cannot.** The decidable part of a question box is checked where the ask is
 composed, by `owner-ask-gate.js`: refused outright in a foreground session, and **recorded rather
 than refused in a spawned one**, where a refusal cannot reach the tool. The check set is exhaustive —
-these thirteen and nothing else, each per question except (j), which is per call; a refusal on the
-session's away mark is not one of them — it is a refusal on the session's state, and it names no check
-(→ agents-workflow.md § Owner-away runs). A refusal names
+thirteen shape checks, each per question except (j), which is per call. The owner-away, gear and
+auto refusals are separate decisions about whether to ask and name no shape check.
+A shape refusal names
 **every** check that failed, with the text that failed where the boundary knows it, so one rewrite fixes all, ordered as below so the one named first is the
 one to fix first: (a) `line count` — at most two lines, exactly one question mark, on the question
 sentence, which is the whole first line;
@@ -405,8 +429,10 @@ question text, and in an option only the `(Recommended)` label; (j) `three quest
 catalogued name, only as the second line, and the word nowhere else in the ask;
 (m) `option description` — one sentence, each recommended option's confidence clause not counted.
 To the boundary an ask is routine exactly when its second line has the routine line's shape. A
-refused ask is rewritten in its own form — an ordinary ask in the relaxed form, a routine ask in the
-standard-question variant — and sent again; every resend meets the same boundary.
+shape refusal is rewritten in its own form — an ordinary ask in the relaxed form, a routine ask in the
+standard-question variant — and sent again; every resend meets the same boundary. For an auto
+refusal, apply the catalogue rule and resend only questions the owner still needs to answer,
+with companions only for questions that still reach the owner.
 
 **Not checked, by decision**, each a composing rule living only in the prose above: the why sentence
 and a routine ask's lack of one; admission (could the owner answer from the question and the options
@@ -418,9 +444,73 @@ coined during the run; and where the recommendation came from. Two counts the
 platform already enforces are not re-checked here either: the header's twelve characters and the two
 to four options. The explain re-ask
 (→ § Routine questions) is invisible to the boundary too — it sees requests, never answers. It fails
-open on anything it cannot read, and a backtick span reads
+open on anything it cannot read, and in a box a backtick span reads
 there as not-bare, which does **not** discharge obligation 2's one-phrase gloss. So a spawned agent
 gets no second chance from the boundary — the rest of this section is text, and yours to keep.
+
+### Text form
+
+Use this surface when the question-switch line reads `questions as text on` and the owner is present.
+It binds every agent that asks the live owner. Spawned agents, owner-away runs and campaigns write no text topics.
+Put a question that needs an explanation at the end of the message in this form. A catalogue
+question uses text when its `Surfaces` line names the text form. Other catalogue entries use the
+box. The interview closing turn keeps its box when an owner decision still needs it. Apply the
+catalogue's auto rule before choosing any ask surface.
+At a team checkpoint the team lead renders the author's decision request in this form when it
+applies, keeping the wording of the explanation, question, paragraph, options and confidence.
+The spawned author writes the decision request in the checkpoint report format.
+Where the `research` skill (`nexus-pro`) is in your skill list, the research companion follows its
+main question's surface as described below.
+
+Use the same question parts, wording rules and limits. The question sentence alone takes a code
+span. Keep its paragraph whole and plain. Keep the option descriptions and confidence clauses
+on their own lines, with the recommended options first. Use no italics or horizontal rules.
+The end-of-turn check verifies that interview text topics have questions, and sends back once a
+turn that stops for the owner over lettered options with no question line in this form.
+The question-shape checks at the tool boundary apply to boxes only.
+
+```markdown
+**`● TOPIC 1:` Saving edits**
+
+Today, leaving the page discards edits you have not saved. I recommend saving them as a draft.
+
+`What should happen to unfinished edits when you leave the page?`
+You can leave the page before your edits are ready to share. Today those edits are lost unless you save first.
+
+- **1A. Save a draft (Recommended)**
+  Your edits will be there when you come back.
+  Confidence: high — you can leave the page without losing your work.
+- 1B. Discard the edits
+  Leaving the page will remove the edits you have not saved.
+
+Reply with a letter or tell me in your own words.
+Step 2 of 4
+Stopped — needs you: your answer to topic 1.
+```
+
+Use one question per topic and one topic per message. Up to three topics may share a message
+when the questions belong to one decision, the catalogue entry is a batch, or the owner asks for
+several. Prefix every letter with its topic number so each option has a unique key. Read several
+picks as `1A 1C` and `none` as none. Where research is offered, its companion is its own topic in
+the same message. Reserve one of the three places for it and carry a displaced question to the
+next message. A reply to the companion alone leaves the main question open. A reply to both
+decides the main question and skips research.
+
+A letter, a clear yes or the owner's own version decides the point. Record it in one line and
+never re-ask it, in a box or in text. For a plain “okay” or “I understand”, ask in one line whether
+to go with the recommendation. For a question (including a lone `?`), `explain`, `stop` or a disagreement, respond in
+prose and end the turn there. The point stays open for the next reply. Repeat options only at the
+owner's request. The same reply rule applies to a routine question that stays in the box while
+text is enabled. Return to the box after the next reply only if the point still needs a decision.
+
+In an interview, a Decide topic uses this title and format. A critique that changes a fix ends
+its explanation with one plain `Change:` line. Give each change its own line and its own topic.
+Repeat a text topic written before a tool call in the final message of that Stop, with its number
+and declared change intact. A topic already shown as an earlier Stop's final message stays shown
+if a background notification wakes the session.
+Read topics keep their bold number, title and type and their `Change: none` line (or the technical
+change line when that switch applies). Close a text message with one line inviting letters or the
+owner's own words. In the interview put the progress line when due and the wait-or-stop line after it.
 
 ### Routine questions
 
@@ -435,8 +525,8 @@ in the standard-question variant:
 ```
 
 Then the entry's options, the recommended one per the entry's rule, each description one sentence.
-The word `routine` is the whole signal that this question is asked by rule in every run of its kind,
-and it appears nowhere else in the ask. A routine ask's paragraph is the routine line and at most one
+The word `routine` is the signal that a standing rule calls for this question. It appears nowhere
+else in the ask. A routine ask's paragraph is the routine line and at most one
 more sentence, and it carries **no why sentence** — the owner already knows why a routine question is
 asked, and its reason lives in the entry's long form. Options whose condition does not hold this run
 are left out. A run needing an option the entry neither lists nor derives is **not routine for that
@@ -452,13 +542,17 @@ holds one entry per routine question: its name, when-asked sentence, option set 
 consequence and condition, which option is recommended and under what condition, what its `This run`
 field names — the facts the routine line carries and, only where one sentence cannot hold them, the
 facts of its one more sentence — the long form it returns, its away line (what an owner-away run does
-in place of asking), and its surfaces. Every asking site **points
+in place of asking), any **Under auto:** instruction, and its surfaces. Every asking site **points
 at its entry and restates none of it**; a reader new to the plugin reads the catalogue once. The list
 is closed — a routine line is valid only with a name it holds, and an unknown name is refused like
 any mis-shaped ask.
 
-**When the owner asks what the question means.** An answer through the free-text path that is not one
-of the offered options and asks for the question to be explained — the words `explain` or `?` alone
+With auto on, apply the rule in the catalogue's preamble on every ask surface, with either question
+style. It tells you which answers to take and report, and which questions still go to the owner.
+
+**When the owner asks what the question means.** With text enabled, follow the reply rule in
+§ Text form even for questions asked in a box. With text disabled, a free-text answer that asks
+for the question to be explained — the words `explain` or `?` alone
 always count, and so does a sentence asking what the question is or means — makes you **re-ask the
 same decision in the entry's long form**, which is the relaxed form: the same question sentence, a
 paragraph of a why sentence saying why the plugin asks and up to two more sentences, then the same

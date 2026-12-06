@@ -1,8 +1,7 @@
 ---
 name: create-module-claude-md
-description: Architect-only. Captures axes for a new module and writes src/Modules/{Name}/CLAUDE.md. Branches on archetype (Component vs Domain). Use when an architect has decided a new module and needs to capture its axes before the developer scaffolds it (run before the create-module Developer skill).
+description: Architect-only. Captures axes for a new module and writes src/Modules/{Name}/CLAUDE.md. Branches on archetype (Component vs Domain). Use when an architect planning a feature has decided a new module - run while planning, before the plan is written, so the build starts from the create-module Developer skill.
 user-invocable: true
-disable-model-invocation: true
 ---
 
 # Create Module CLAUDE.md (Architect)
@@ -47,7 +46,7 @@ the count, because they cross deployables.
 
 ## Precondition
 
-The Architect is in the middle of a design conversation with the user, or has an existing plan in `docs/specs/{slug}/delivery/` with the module's shape already sketched out. Pull everything you can from conversation context before asking the user anything new.
+The Architect is planning the feature that adds the module — in the design conversation, or with the module's shape already sketched in `docs/specs/{slug}/delivery/`. The guide is part of that planning: written before the plan, so the plan's build starts at `create-module` with no step that waits for it. Pull everything you can from the conversation and the design before asking anything new.
 
 ## Steps
 
@@ -57,19 +56,18 @@ The Architect is in the middle of a design conversation with the user, or has an
    - If archetype = Component → follow `workflows/CaptureComponentAxes.md`
    - If archetype = Domain → follow `workflows/CaptureDomainAxes.md` (includes the mandatory framework-host-compatibility warning)
 
-3. **Confirm with the user.** Present the full axis list and ask: "Here's what I captured — any changes?" Do not proceed until the user confirms or corrects.
+3. **Confirm with the owner.** Present the full axis list and ask: "Here's what I captured — any changes?" — one of your planning questions, asked before the plan is written. Do not proceed until the owner confirms or corrects. In a run the owner has left (→ `agents-workflow.md` § Owner-away runs), neither this question nor any question the workflows ask is put: take each axis from the plan or the design, else your own recommendation, write the file, and put the values on the run's list for the owner to check.
 
 4. **Write the CLAUDE.md file** — follow `workflows/WriteClaudeMd.md`. Two templates, one per archetype.
 
-5. **Tell the user:**
-   > `src/Modules/{Name}/CLAUDE.md` written. The Developer can now run `create-module {Name}` in a Developer session to scaffold the skeleton.
+5. **Report** — the plan names `src/Modules/{Name}/CLAUDE.md`, and its first build step for the module runs `create-module {Name}`.
 
 ## What this skill does NOT do
 
 - Does not scaffold any folders or files. Only writes the CLAUDE.md.
 - Does not update the solution file (`.slnx`).
 - Does not run `dotnet` commands.
-- Does not make architectural decisions silently — every axis is confirmed with the user.
+- Does not make architectural decisions silently — every axis is confirmed with the owner, or, with the owner away, listed on the run's list.
 
 ## Arguments
 

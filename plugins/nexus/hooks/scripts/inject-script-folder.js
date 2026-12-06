@@ -10,17 +10,22 @@
  * - `architect` and `reviewer` (a second reader resolves to `reviewer`): the same folder plus the
  *   `lessons-append.js` invocation, because the done check and the code review now run at once and
  *   append to one lessons.md. The architect also finds the Codex job helper there.
- * Every other spawn gets nothing, so no other context grows.
+ * - Every nexus pipeline role (KNOWN_ROLES, developer and solo included): one more line, last, naming
+ *   the on-demand rules folder, so the agent file's `→ {file}.md § …` pointers resolve. Developer and
+ *   solo get that line alone.
+ * Every other spawn (helpers, other plugins' agents) gets nothing, so no other context grows.
  *
  * Fail-silent: an absent agent_type, another role, or unparseable stdin is exit 0 with empty stdout.
  */
 'use strict';
 const path = require('path');
 const crypto = require('crypto');
-const { resolveRole } = require('./lib/resolve-role');
+const { resolveRole, KNOWN_ROLES } = require('./lib/resolve-role');
 
 const SCRIPTS = path.resolve(__dirname).replace(/\\/g, '/');
 const FOLDER = `Nexus plugin scripts folder (resolved at spawn): ${SCRIPTS}`;
+const RULES = `Nexus on-demand rules folder (resolved at spawn): ${path.resolve(__dirname, '..', '..', 'rules', 'on-demand').replace(/\\/g, '/')}`
+  + ' — a pointer in your agent file such as "→ agents-workflow.md § Gears" names a file there.';
 
 // The scratch name is random per spawn: a primary reviewer and its second reader share the role.
 function lessonsLine(role, root) {
@@ -45,6 +50,7 @@ process.stdin.on('end', () => {
     else if (role === 'architect' || role === 'reviewer') {
       context = lessonsLine(role, path.resolve(process.env.CLAUDE_PROJECT_DIR || data.cwd || process.cwd()).replace(/\\/g, '/'));
     }
+    if (KNOWN_ROLES.has(role)) context = context ? `${context}\n${RULES}` : RULES;
     if (!context) return process.exit(0);
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {

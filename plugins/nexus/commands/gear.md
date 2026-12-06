@@ -22,7 +22,7 @@ make. Relay it as follows, adding nothing about gears the result does not say.
   settings. Where row 10 carries `repo`, give it beside the row. End with the result's `note`, then
   the three ways to change gear: `/nexus:gear set {gear}` for the repo, `/nexus:gear set {gear} --profile`
   for every repo of this Claude Code profile that sets none, `/nexus:gear next {gear}` for the next
-  feature only. `off` keeps every question the pipeline asks today.
+  feature only. `off` leaves routine choices to the current question mode.
 - **After `set`** it names the gear now written (`gear`) and the file (`path`): where `scope` is
   `profile`, say every repo of this profile without a gear of its own runs at it from its next plan;
   otherwise say the repo runs at that gear from its next plan. Either way, a feature whose plan has

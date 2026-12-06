@@ -11,7 +11,7 @@
 - **It auto-learns.** What the team learns on every feature becomes your conventions and your skills.
 - **It works in your stack.** Packs for .NET and Vue, Flutter, C++ and PHP — or the language of your choice.
 
-Stack extensions teach it your stack; eight paid plugins add extras for shaping, review and reporting, rule mining, data analysis, meeting-notes search, building a whole product while you are away, a digital you that learns how you decide, and a product owner's lane from meeting notes to tracker tickets, with its Jira extension.
+Stack extensions teach it your stack. Paid plugins cover shaping, review and reporting, rule mining, data analysis, meeting-notes search, whole-product builds, decision modeling, a product owner's lane with its Jira extension, article writing, and meeting video editing and publishing.
 
 ## And there is more
 
@@ -19,7 +19,7 @@ Stack extensions teach it your stack; eight paid plugins add extras for shaping,
 - **The spec and the plan are reviewed too** — before a line of code is written.
 - **Leave it working while you are away.** It keeps going without asking, and hands you the list of what it decided.
 - **Your session closed or crashed? Don't worry.** You resume it from where it was.
-- **The agents cannot cut corners.** 30 automatic checks police how they work and block dangerous commands.
+- **Automatic checks.** 30 checks enforce the team's working rules.
 - **Small fix? One command.** `/nexus:solo` agrees the approach with you, then makes the change.
 - **A stuck test fails in seconds.** Every test has its own stop — 3 seconds, or 30 for a test marked slow — and a timeout is reported apart from a real failure. Each test a step adds or changes is timed as it is built and marked slow when it is.
 
@@ -38,8 +38,8 @@ You → PO (spec) → Architect (plan) → Developer (build)
 ## The proof
 
 - **Scored against another agent.** Three AI judges scored how Nexus's agents are instructed, equipped, policed and coordinated against another open-source coding agent, on a scoring sheet fixed in advance: **4.2 out of 5 for Nexus, 2.6 for the other** — and **5 out of 5 on enforcement** from all three.
-- **Enforcement you can inspect.** The 31 hook commands run on 7 Claude Code events. They put the team's working rules in front of every session and every spawned agent, block dangerous commands, stop a role that may not write code from editing your source, and record the test result when an agent hands work back.
-- **The guard.** It blocks deleting a root or home folder, `sudo`, force-pushes, `git reset --hard`, piping a download into a shell, reading secret files and writing outside the project. A stricter mode for teams and CI also blocks every push, network install and network fetch.
+- **Enforcement you can inspect.** The 31 hook commands run on 7 Claude Code events. They load the team's working rules and record test results at agent hand-back.
+- **Permissions.** Claude Code's permission settings supply the general safety checks. Nexus asks before a push to main or a file-tool write outside the session's folders. The write prompt explains how to link a folder through Claude Code's added directories or the product plugin's setup. When nobody can answer, Nexus refuses the action. Its role checks keep each pipeline role within its file scope. To protect password files, add `Read(./.env)` and `Read(./secrets/**)` to Claude Code's deny rules.
 
 ## Free plugins
 
@@ -68,6 +68,7 @@ Every extension depends on `nexus`, so installing one installs the core with it.
 | [**nexus-factory**](#nexus-factory) | A whole product built while you are away — as many features as you give it | `DotNetLabX/claude-nexus-factory` |
 | [**nexus-digital-you**](#nexus-digital-you) | A digital you that learns how you decide | `DotNetLabX/claude-nexus-digital-you` |
 | [**nexus-writer**](#nexus-writer) | Articles with outside readers, original pictures and a campaign calendar | `DotNetLabX/claude-nexus-writer` |
+| [**nexus-video**](#nexus-video) | Chaptered clips from meeting recordings, with approval before Slack posting | `DotNetLabX/claude-nexus-video` |
 
 Each paid plugin lives in its own private repository, which is its own marketplace and carries its install lines.
 
@@ -172,6 +173,10 @@ Each paid plugin lives in its own private repository, which is its own marketpla
 ### nexus-writer
 
 Drafts articles in your repo's voice, brings in two outside readers and checks the final text before handing it back. The campaign manager plans pieces around your channel limits and tracks what is ready to send.
+
+### nexus-video
+
+Turns a meeting recording into one chaptered video per area. You can review what stays in the cut and approve the Slack post before sending it.
 
 ## Install
 

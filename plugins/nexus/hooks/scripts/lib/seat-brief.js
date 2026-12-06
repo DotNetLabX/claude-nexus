@@ -14,6 +14,7 @@ const { gitChanged } = require('./codex-seat');
 const { readApprovedSet, relPath } = require('../prohibition-gate');
 
 const TEMPLATE = path.join(__dirname, 'seat-brief-template.md');
+const MODEL_MARKER = '<!-- nexus-seat-model: ';
 const RUNNER = path.resolve(__dirname, '..', 'verify-run.js');
 const STEP = /^#{2,4}\s+Step\s+(\d+[a-z]?)\b/i;
 const FIELD = /^(\s*)(?:[-*]\s+)?(?:\*\*)?(Files|Accept|Effort points):(?:\*\*)?\s*/;
@@ -166,13 +167,20 @@ function planScope(steps, tree) {
   return { paths: [...paths], skippedTokens: [...skippedTokens] };
 }
 
-function unitEffort(steps, unit) {
+function buildRange(steps, unit) {
   const range = /^steps (\d+[a-z]?)[–-](\d+[a-z]?)$/.exec(unit);
-  if (!range) return 0;
+  if (!range) throw new Error(`invalid build range ${unit}`);
   const first = steps.findIndex(({ id }) => id === range[1]);
   const last = steps.findIndex(({ id }) => id === range[2]);
   if (first === -1 || last < first) throw new Error(`the plan does not hold ${unit}`);
-  return steps.slice(first, last + 1).reduce((sum, step) => sum + step.effort, 0);
+  return steps.slice(first, last + 1);
+}
+
+function runUnits(unit, plan = '') {
+  const { kind, runUnit } = unitKind(unit);
+  if (kind === 'question') return [];
+  if (kind === 'build') return buildRange(planSteps(plan), unit).map(({ id }) => id);
+  return [runUnit];
 }
 
 function otherWorkOf(tree, delivery, paths) {
@@ -206,7 +214,13 @@ function writeStamp(root, session, slug, paths) {
   return { stamp, stampPathCount: merged.length };
 }
 
-function writeBrief({ role, unit, tree, slug, skills: mapped, root, session, unitFile, out, model, repoLimit }) {
+function readBriefModel(file) {
+  const first = fs.readFileSync(file, 'utf8').split(/\r?\n/, 1)[0];
+  if (!first.startsWith(MODEL_MARKER)) return undefined;
+  return first.endsWith(' -->') ? first.slice(MODEL_MARKER.length, -4) : null;
+}
+
+function writeBrief({ role, unit, tree, slug, skills: mapped, root, session, unitFile, out, model, family, repoLimit }) {
   if (!isSafeId(session)) throw new Error('brief needs a usable CLAUDE_CODE_SESSION_ID');
   const folder = specFolder(tree, slug);
   if (!folder) throw new Error(`feature ${slug} was not found in ${tree}`);
@@ -218,7 +232,8 @@ function writeBrief({ role, unit, tree, slug, skills: mapped, root, session, uni
   const writing = kind !== 'question';
   const plan = path.join(delivery, 'plan.md');
   const steps = planSteps(fs.readFileSync(plan, 'utf8'));
-  const limitMinutes = Math.ceil(1.5 * Math.max(repoLimit, unitEffort(steps, unit)));
+  const effort = kind === 'build' ? buildRange(steps, unit).reduce((sum, step) => sum + step.effort, 0) : 0;
+  const limitMinutes = Math.ceil(1.5 * Math.max(repoLimit, effort));
   const { paths, skippedTokens } = planScope(steps, tree);
   const other = otherWorkOf(tree, delivery, paths);
   const otherWork = `${out}.other-work`;
@@ -234,7 +249,8 @@ function writeBrief({ role, unit, tree, slug, skills: mapped, root, session, uni
     MODEL_STAMP: model ? `codex — ${model}` : 'codex',
     SKILLS: skills.map(({ name, file, content }) => `===== skill: ${name} (${file}) =====\n${content}`).join('\n\n'),
   };
-  const body = fs.readFileSync(TEMPLATE, 'utf8')
+  const marker = family ? `${MODEL_MARKER}${model} -->\n` : '';
+  const body = marker + fs.readFileSync(TEMPLATE, 'utf8')
     .replace(/^@@([A-Z]+)_BEGIN@@\r?\n([\s\S]*?)^@@\1_END@@\r?\n/gm, (_, section, text) => sections[section] ? text : '')
     .replace(/@@([A-Z_]+)@@/g, (_, field) => {
       if (!Object.hasOwn(fields, field)) throw new Error(`unknown brief field ${field}`);
@@ -247,4 +263,4 @@ function writeBrief({ role, unit, tree, slug, skills: mapped, root, session, uni
     otherWork, ...approval, skippedTokens, limitMinutes };
 }
 
-module.exports = { writeBrief };
+module.exports = { writeBrief, readBriefModel, runUnits };

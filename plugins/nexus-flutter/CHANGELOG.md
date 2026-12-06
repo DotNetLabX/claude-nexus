@@ -1,6 +1,10 @@
 # Changelog — nexus-flutter
 
 
+## [0.5.9] — 2026-11-25
+- PATCH bump.
+  - plugin.json metadata change
+
 ## [0.5.8] — 2026-10-26
 - F292: every full run names each failed test and why, for .NET, vitest, Flutter and Node, even when cut; a .NET or Flutter timeout in a test the change did not touch no longer holds the close
   - hook behavior/enforcement change

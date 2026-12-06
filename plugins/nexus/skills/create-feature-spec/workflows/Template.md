@@ -53,8 +53,7 @@ For a source listing feedback points on an existing feature, the optional **feed
 uses one flow per point, in source order, named after the point. Include the parts that apply, each
 in a few lines:
 
-- **Today** describes what happens and why it hurts the user. Check it against what is at hand about
-  the feature's behaviour, as in § Acceptance Criteria.
+- **Today** describes what happens and why it hurts the user. Ground the baseline as in § Acceptance Criteria.
 - **After** gives the steps after the change.
 - **Unchanged** names what a reader might otherwise expect to change.
 - **Options** are lettered, unattributed and undecided. Include them only where the source names no
@@ -154,7 +153,12 @@ Entries are numbered `D1`, `D2`, … (`P1`, `P2`, … in a plan), and every refe
 
 ## Acceptance Criteria
 
-Use a checklist of observable outcomes a tester can verify from outside the product. Each item checks the change and fails on today's product. Rewrite a check today's product already passes until it fails there, or remove it. Use only what is at hand for today's behaviour (the source, people in the conversation or a document already open). Record any missing fact as an open question at once. Name endpoints and HTTP status codes where they describe the outcome.
+Use a checklist of observable outcomes a tester can verify from outside the product. Each item
+checks the change and fails on today's product. Rewrite a check today's product already passes
+until it fails there, or remove it. Ground today's behaviour through the skill's reading protocol.
+When the main-session PO needs a fact from the code, use the read-only helper described there.
+Record any fact still missing as an open question. Name endpoints and HTTP status codes where
+they describe the outcome.
 
 - [ ] {Criterion}
 - [ ] {Criterion}

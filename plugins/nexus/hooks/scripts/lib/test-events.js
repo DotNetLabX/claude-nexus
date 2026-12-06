@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The reader of the core events reporter's file (test-reporter.mjs beside this file): the record's
- * `timed_out` and `failed_tests` for a node run. verify-run.js reads a whole run's events with it, and the
+ * `timed_out`, `failed_tests` and execution evidence for a node run. verify-run.js reads a whole run's events with it, and the
  * built-in node runner (runners/node.js) reads one full-run stage's.
  */
 const path = require('path');
@@ -58,6 +58,7 @@ function readTestEvents(text, { legs = 0, shell = false, tree = '' } = {}) {
   const timedOut = [];
   const failed = [];
   const times = [];
+  let executedTest = false;
   for (const node of nodes) {
     const { e } = node;
     if (e.skip || e.todo) continue;
@@ -66,6 +67,10 @@ function readTestEvents(text, { legs = 0, shell = false, tree = '' } = {}) {
     if (e.kind === 'suite') {
       if (realFailure(e)) failed.push(at);
       continue;
+    }
+    if (!executedTest && e.failureType !== 'cancelledByParent' && e.failureType !== 'subtestsFailed'
+        && file && typeof e.test === 'string' && path.relative(path.resolve(tree, file), path.resolve(tree, e.test))) {
+      executedTest = true;
     }
     if (!e.failureType) {
       if (typeof e.ms === 'number') times.push({ file: at.file, line: e.line, column: e.column, test: e.test, ms: e.ms });
@@ -83,8 +88,9 @@ function readTestEvents(text, { legs = 0, shell = false, tree = '' } = {}) {
     if (cause) timedOut.push({ ...at, cause });
     else failed.push(at);
   }
-  if (complete) return { complete, timed_out: timedOut, failed_tests: failed, test_times: times };
-  return { complete, timed_out: null, failed_tests: null, failures_partial: [...failed, ...timedOut], test_times: times };
+  const evidence = { test_times: times, executedTest };
+  if (complete) return { complete, timed_out: timedOut, failed_tests: failed, ...evidence };
+  return { complete, timed_out: null, failed_tests: null, failures_partial: [...failed, ...timedOut], ...evidence };
 }
 
 module.exports = { readTestEvents };

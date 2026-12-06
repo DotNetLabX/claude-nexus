@@ -11,10 +11,11 @@
  * up to date: each shared record that holds an uncommitted edit gets the branch's change merged into that edit,
  * left unstaged. It never pushes. Exit 0 prints one JSON object:
  *
- *   {ok, branch, commit, files: [{path, kept}], kept, behind: [], backup}
+ *   {ok, branch, commit, files: [{path, kept}], kept, behind: [], backup, next}
  *
  * `files` are the shared records merged; `kept` counts the places in each where the other session's change was
- * carried in; `backup` is null unless the backup folder could not be removed.
+ * carried in; `backup` is null unless the backup folder could not be removed; `next` names the call that deletes the
+ * branch's folder (remove-tree.js), which this script never does.
  *
  * SHARED RECORDS. `docs/backlog.md`, plus every path a pattern in `.claude/nexus-agents.json` `sharedRecords`
  * matches (from the repo root, `*` within a path segment, `**` across segments, case-sensitive: these are paths
@@ -83,6 +84,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { resolveDefaultBranch } = require('./lib/default-branch');
 const { globToRegExp } = require('./lib/prose-tests');
+const { removalCall } = require('./lib/removal-call');
 
 const BACKLOG = 'docs/backlog.md';
 const GIT_TIMEOUT_MS = 120000;
@@ -734,7 +736,7 @@ function runMerge(ctx) {
     }
   }
   const files = [...records].map(([rel, r]) => ({ path: rel, kept: r.kept }));
-  const out = { ok: !behind.length, branch: ctx.branch, commit: newCommit, files, kept: files.reduce((n, f) => n + f.kept, 0), behind, backup };
+  const out = { ok: !behind.length, branch: ctx.branch, commit: newCommit, files, kept: files.reduce((n, f) => n + f.kept, 0), behind, backup, next: removalCall(ctx.branch) };
   process.stdout.write(`${JSON.stringify(out)}\n`);
   if (!behind.length) return 0;
   const list = behind.map((b) => `${b.path} (${b.why})`).join(', ');

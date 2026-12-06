@@ -15,7 +15,7 @@
  *   4) Test evidence before the merge (F81, ADR-96). A summary.md's existence means "the pipeline
  *      completed". When the repo DECLARED a full suite (.claude/verify.json → roles.full), that suite runs
  *      once on the default branch after the merge where the repo's switch `features.fullSuite` is on and
- *      the owner says yes at the close, else only in CI and at publish; either way the close owes the
+ *      the catalogue answer at the close is to run it. CI and publish cover a skipped run. Either way the close owes the
  *      evidence a merge needs: every
  *      file the change holds against its base covered by a green fast run of the feature at its current
  *      content, and a green run of the whole-repo checks (`roles.premerge`) at the current tree hash where
@@ -333,7 +333,7 @@ function gate(input) {
       const runs = remedyRuns(denial, slug, data.session_id, { closing: closeRunning(root, slug) });
       return deny('4',
         `summary.md needs passing test evidence for ${slug} before the merge (cause: ${denial.cause} — ${denialGloss(denial)}). ` +
-        `This repo declares .claude/verify.json → roles.full, which runs ${fullSuiteOn(root) ? 'on the default branch after the merge, where the owner says yes at the close' : 'in CI and at publish (features.fullSuite is off)'}. ` +
+        `This repo declares .claude/verify.json → roles.full, which runs ${fullSuiteOn(root) ? 'on the default branch after the merge when the catalogue answer at the close is to run it' : 'in CI and at publish (features.fullSuite is off)'}. ` +
         (runs.length ? `Run, each as a background call (a heavy run may wait its turn on the machine):\n${runs.map((r) => `  ${r}\n`).join('')}then write summary.md. ` : 'Fix what git names, then write summary.md. ') +
         '(A red run is a fix, not a re-run; an undeclared role is recorded and disclosed, never a pass.)'
       );

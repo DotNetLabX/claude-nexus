@@ -20,7 +20,7 @@
  * `slow.labelled`, a run is two legs: the fast set (`--test-skip-pattern "@slow"`) under the fast stop and
  * the slow set (`--test-name-pattern "@slow"`, only the files that hold the label) under the slow stop, its
  * report files named apart; otherwise one leg under the slow stop. Two legs run at the same time share the
- * run's concurrency (shareConcurrency). Below Node 22.1 nothing is added. Each leg names the stop the
+ * run's concurrency (shareConcurrency). Below Node 22.1 only a host rerun adds the reporter. Each timed leg names the stop the
  * child-call preload (test-stop-preload.mjs) reads from NEXUS_TEST_STOP_MS. Any other runner takes its own
  * stop flags (stopFlags), in filesCommand when it is given `stopSeconds` and in a declared unit through
  * joinStop.
@@ -205,11 +205,14 @@ function reportingArgs({ reporters, destinations }, reporter, apart) {
  * and, labelled, takes the fast stop; any other name or skip pattern keeps one leg under the slow stop.
  */
 function nodeLegs({ targets, options = [], stop, labelled = false, split = true, cwd = process.cwd(),
-  nodeVersion = process.versions.node, reporter = REPORTER_URL, slowFiles }) {
+  nodeVersion = process.versions.node, reporter = REPORTER_URL, slowFiles, reportLegacy = false }) {
   const list = (Array.isArray(targets) ? targets : []).map(String);
   const split_ = splitOptions(options);
   const { kept, patterns } = split_;
-  if (!nodeSupportsSkipPattern(nodeVersion)) return [{ args: ['--test', ...(Array.isArray(options) ? options : []).map(String), ...list], stopMs: null, env: {} }];
+  if (!nodeSupportsSkipPattern(nodeVersion)) {
+    const legacy = reportLegacy ? [...kept, ...reportingArgs(split_, reporter, false)] : (Array.isArray(options) ? options : []).map(String);
+    return [{ args: ['--test', ...legacy, ...list], stopMs: null, env: {} }];
+  }
   const leg = (ms, extra, files, apart = false) => ({
     args: ['--test', ...kept, `--test-timeout=${ms}`, '--test-force-exit', ...reportingArgs(split_, reporter, apart), ...extra, ...files],
     stopMs: ms,

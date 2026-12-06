@@ -9,6 +9,9 @@
  *   node model-preset.js readers --job {job} --author {model}[,{model}] --codex available|absent
  *       [--dropped {family}[,{family}]] [--pick {model}[,{model}]] [--count 1|2|3] [--no-author-fill] [--json]
  *
+ *   node model-preset.js resolve --model {name} [--compare]  the model name or null and the reason
+ *       --compare includes the case-folded comparison key, null when the model is unavailable
+ *
  * The profile is the Claude Code profile folder (CLAUDE_CONFIG_DIR, else ~/.claude); the repo is --root,
  * else CLAUDE_PROJECT_DIR, else the working folder. Agents read the preset in force with `show`.
  *
@@ -22,7 +25,7 @@ const path = require('path');
 const mp = require('./lib/model-presets');
 
 class Refusal extends Error {}
-const VALUE_FLAGS = new Set(['root', 'job', 'author', 'codex', 'dropped', 'pick', 'count']);
+const VALUE_FLAGS = new Set(['root', 'job', 'author', 'codex', 'dropped', 'pick', 'count', 'model']);
 const READER_FLAGS = new Set(['root', 'job', 'author', 'codex', 'dropped', 'pick', 'count', 'no-author-fill', 'json']);
 
 function parse(argv) {
@@ -101,11 +104,22 @@ function set(name, { repo }, root, env) {
 function runParsed({ positional, flags }, env) {
   const root = typeof flags.root === 'string' ? flags.root : env.CLAUDE_PROJECT_DIR || process.cwd();
   const [first, ...rest] = positional;
-  const unknownFlag = Object.keys(flags).find((f) => first === 'readers' ? !READER_FLAGS.has(f) : f !== 'root' && f !== 'repo');
+  const allowedFlags = first === 'readers' ? READER_FLAGS
+    : first === 'resolve' ? new Set(['root', 'model', 'compare']) : new Set(['root', 'repo']);
+  const unknownFlag = Object.keys(flags).find((f) => !allowedFlags.has(f));
   if (unknownFlag) throw new Refusal(`unknown option --${unknownFlag}`);
   if (first === 'readers') {
     if (rest.length) throw new Refusal('readers takes only options');
     return readers(root, env, flags);
+  }
+  if (first === 'resolve') {
+    if (rest.length || !flags.model?.trim()) throw new Refusal('resolve needs --model {name}');
+    const { codexModels } = mp.codexAccount(env);
+    const model = mp.resolveCodexModel(flags.model, codexModels);
+    const out = { model };
+    if (flags.compare) out.comparison = mp.codexModelKey(model);
+    if (model === null) out.reason = `${flags.model} has no version listed by the Codex account`;
+    return out;
   }
   if (!first || first === 'show') {
     if (rest.length || flags.repo) throw new Refusal('show takes no other words');

@@ -4,7 +4,7 @@ The stack-agnostic, self-contained core of **Nexus** — a multi-agent feature p
 
 > **Name alternatives considered:** Gravity, Blade — in case of future rename.
 
-It ships a coordinated team of specialized agents, always-on behavioral rules, reusable process skills, persona commands, and a configurable security guard. Nothing in here assumes a particular tech stack — the companion **nexus-dotnet** plugin (which depends on this one) layers .NET / EF code-pattern skills on top, and **nexus-vue** the Vue front-end skills.
+It ships a coordinated team of specialized agents, always-on behavioral rules, reusable process skills, persona commands, and role checks. Nothing in here assumes a particular tech stack — the companion **nexus-dotnet** plugin (which depends on this one) layers .NET / EF code-pattern skills on top, and **nexus-vue** the Vue front-end skills.
 
 ## What's inside
 
@@ -14,7 +14,7 @@ It ships a coordinated team of specialized agents, always-on behavioral rules, r
 | **Rules** | 21 (4 kernel + 11 on-demand + 1 prohibitions + 1 reply-form + 1 file-links + 1 prompt-form + 2 spawn-contract) | **Five** always-on tiers are injected at SessionStart, each as its own separately-capped payload (plugins have no auto-loaded `rules/`) — the kernel, the prohibitions envelope, the reply-form envelope, the file-links envelope (terminal sessions only) and the prompt-form envelope; the on-demand tier is delivered as a Read-Index instead; and the **spawn-contract** pair is not a SessionStart tier at all — it is delivered at *spawn* time, via `SubagentStart` — see *Design: where conventions live* below |
 | **Skills** | 20 | 13 process recipes (planning, specs, architecture docs, review calibration, lessons, TDD, debugging, cleanup, verify roles, skill building, releases) + 7 artifact-format and entry schemas (implementation/questions/review/summary/lessons/proposal + KB entries) |
 | **Commands** | 11 | 8 persona activators + `backlog` + `style` + `gear` |
-| **Hooks** | 38 commands across 7 events, over 32 scripts | `inject-rules`, `restore-agent`, `inject-prohibitions`, `inject-reply-style`, `inject-file-links`, `inject-prompt-form`, `declarations-nudge` (SessionStart); `guard`, `pipeline-gate`, `prohibition-gate`, `test-entry-gate`, `owner-ask-gate`, `checker-effort`, `round-gate`, `audit-logger` (PreToolUse); `register-persona`, `learner-cadence`, `boundary-detector`, `registry-stamp-check`, `read-tracker`, `skill-tracker`, `handoff-tracker`, `lessons-tracker`, `config-advisor`, `register-owner-away`, `plan-check` (PostToolUse); `inject-verify-roles`, `inject-spawn-contract`, `inject-script-folder`, `handoff-tracker` (SubagentStart); `verify-gate`, `handoff-tracker`, `fix-record-gate` (SubagentStop); `handoff-tracker`, `critique-check` (Stop); `register-persona`, `handoff-tracker` (UserPromptSubmit). `handoff-tracker` is registered five times and `read-tracker` and `register-persona` twice each, which is why 38 commands cover 32 script names |
+| **Hooks** | 40 commands across 7 events, over 33 scripts | `inject-rules`, `restore-agent`, `inject-prohibitions`, `inject-reply-style`, `inject-file-links`, `inject-prompt-form`, `inject-question-switches`, `declarations-nudge` (SessionStart); `guard`, `pipeline-gate`, `prohibition-gate`, `test-entry-gate`, `owner-ask-gate`, `checker-effort`, `round-gate`, `audit-logger` (PreToolUse); `register-persona`, `learner-cadence`, `boundary-detector`, `registry-stamp-check`, `read-tracker`, `skill-tracker`, `handoff-tracker`, `lessons-tracker`, `config-advisor`, `register-owner-away`, `plan-check` (PostToolUse); `inject-verify-roles`, `inject-spawn-contract`, `inject-script-folder`, `inject-question-switches`, `handoff-tracker` (SubagentStart); `verify-gate`, `handoff-tracker`, `fix-record-gate` (SubagentStop); `handoff-tracker`, `stop-gate` (Stop); `register-persona`, `handoff-tracker` (UserPromptSubmit). `handoff-tracker` is registered five times, and `read-tracker`, `register-persona` and `inject-question-switches` twice each, which is why 40 commands cover 33 script names |
 
 ## Two ways to use an agent
 
@@ -34,24 +34,27 @@ Pipeline entry points: `backlog` (triage) → `team-lead` (orchestrate) → `arc
 - **On-demand rules** → `rules/on-demand/*.md`, *not* injected. The hook emits a **Read-Index** instead: one line per file, its path relative to the plugin root the payload states once + the file's `> Read when:` trigger. Read the file when its trigger fires.
 - **Decision citations** → the `ADR-n` tags in the agents and rules are provenance pointers into the plugin's source repository's architecture record (where a rule means *your* project's decision register instead, it says so); `rules/on-demand/agents-workflow.md` § Glossary ships one-line meanings for the private terms and the most-cited decisions.
 - **Coordination protocol & per-agent conventions** → **inlined directly into the agent files** (plugin agents can't `@`-import bundled files, and `${CLAUDE_PLUGIN_ROOT}` doesn't expand in agent/command markdown — a command's `` !` ``-preprocess line is the exception the plugin relies on, because the CLI runs that line and substitutes its output before the model sees the file). Each pipeline agent carries its own `## Coordination Protocol`; the team-lead also carries `## Operations`.
-- **Project-owned docs** (`docs/architecture/`, `docs/conventions/`, `docs/kb/`) → agents **read the architecture and conventions indexes at start**, if present; they read KB entries after the code, for the why. Stack-agnostic by design; absent files are skipped.
+- **Project-owned docs** (`docs/architecture/`, `docs/conventions/`, `docs/kb/`) → agents **read the architecture and conventions indexes at start**, if present. For questions about behavior, they may read KB entries first and always read the code. Stack-agnostic by design; absent files are skipped.
 - **On-demand recipes** → skills, invoked by name (architect → `create-implementation-plan`/`create-architecture-doc`; po → `create-feature-spec`; learner → `improve-flow`/`improve-skills`).
 
 ## Security
 
-A `userConfig.security_mode` is chosen at install time and passed to the synchronous `guard.js` PreToolUse hook:
+Claude Code's permission settings supply the general safety checks. Nexus asks before a push to
+main or a file-tool write outside the session's folders. The write prompt explains how to link a
+folder through Claude Code's added directories or the product plugin's setup. When nobody can
+answer, Nexus refuses the action. In bypass or don't-ask mode Claude Code shows no questions, so the
+agent's own question in the chat is the ask and Nexus lets the action through. Its role checks keep
+each pipeline role within its file scope.
 
-| Mode | Behavior |
-|------|----------|
-| `open` (default) | Allow everything **except** catastrophic actions — `rm` outside the repo, force-push, `git reset --hard`, `curl\|sh`, secret reads (`.env`, `secrets`, `id_rsa`), cross-repo writes, `sudo`, fork bombs |
-| `hardened` | `open` + blocks `git push`, network installs, and remote fetches (for teams / CI) |
-| `off` | No guard |
+To protect password files, add `Read(./.env)` and `Read(./secrets/**)` to Claude Code's deny rules.
 
 With `userConfig.token_audit` on (default off), `audit-logger.js` runs asynchronously and appends every tool call to `.claude/audit/{session_id}.log` (record-only; never blocks).
 
 ## Reply form
 
 The always-on reply-form paragraph, delivered every session, shapes how replies are *formed*: answer at the level the question was asked — a product-worded question gets the outcome in plain words, a technical one gets a technical answer, a mixed one is treated as product — and offer the held-back depth in one closing line instead of front-loading it. Error reports, failing tests, security warnings, destructive-action confirmations and any decision the agent puts to you are exempt and keep their full content. Reply *form* only: reasoning, verification and tool use are untouched.
+
+Ask for a "short version" and the agent rewrites the answer shorter: bullets stay bullets, points are dropped rather than merged, and every condition, cost, warning and error is kept.
 
 It is on by default and controlled by one committed key, `replyStyle` in the project's `.claude/nexus-agents.json`. Only the literal string `off` turns it off — any casing, surrounding whitespace ignored. **Anything else leaves it on:** a missing file, a missing key, a value that is not a string, an unrecognised value, a file that cannot be read, or one that does not parse. A broken config never costs a session its rules, and nothing is injected into the session to complain about it — `/nexus:style` is where you find out.
 
@@ -78,12 +81,38 @@ Most features here ship switched off. The `features` object in the project's `.c
 | Switch | What it turns on | Default |
 |--------|------------------|---------|
 | `planCutCandidates` | The architect marks the parts of a plan that could be deferred, both plan reviewers judge each one, and you keep or defer each at plan approval; a deferred part becomes a backlog row. | off |
-| `flowAtlas` | Agents may use the repo's flow atlas, `docs/flow-atlas/`, as a map — only to find a location when a code search finds nothing; the skill that builds the atlas checks the same switch. Off, agents skip the folder and nothing builds it. | off |
+| `flowAtlas` | Agents may use `docs/flow-atlas/` as one of the repo's maps when the switch is on. The skill that builds the atlas checks the same switch. Off, agents skip the folder and nothing builds it. | off |
 | `skillsPerStep` | The architect names every pattern skill a plan step touches, not only one; the developer opens each, the plan critic checks each step's files against the skills, and the code reviewer checks each step's code against the skills it names. | off |
+| `pullRequests` | A feature finished on its own branch asks one question at the end: open a pull request on GitHub, or merge now. The pull request carries the run's code review, the run ends there, and nothing merges until a person says so. Off — or with no GitHub remote or no signed-in `gh` — the close asks about the merge alone. | off |
 | `codexDirect` | On Windows with Codex installed through npm, jobs outside the developer and solo pipeline seats start Codex directly. On other setups those jobs use the Codex plugin's job runner. Because it depends on the machine, you can also set it as `"codexDirect": true` in your Claude Code profile's `nexus/profile.json`; a repo that sets the switch to `true` or `false` wins. | off |
-| `nexusQuestionStyle` | Agents shape every question to you the Nexus way — the question first, then one short paragraph of why and facts in plain words, and a check that sends back a badly shaped question. Off, they ask in Claude Code's own style; either way the recommended answer comes first with its confidence, questions are held while you are away, and a gear answers its own questions. | off |
 | `technicalDecisionsByAgent` | The PO and the architect decide changes to how the work is built themselves — where a check lives, a pattern, a timing value — and show each one in the list of points at the end of the review conversation as a "Technical change" you can overrule; what users get, scope, cost, time and approvals are still asked, and so is any change the source tells them to ask about or that needs your permission. For a repo whose technology you would rather leave to them. | off |
 | `clickableFileLinks` | In a terminal session, replies name local files as clickable `file:///` links — see *File links* above. Only the JSON `false` turns it off. | on |
+
+### Your own switches
+
+Set these keys once at the top level of `nexus/profile.json` in your Claude Code config folder
+(`CLAUDE_CONFIG_DIR` or `~/.claude`). Each Claude Code profile has its own file. Nexus reads
+`nexusQuestionStyle` and `questionsAsText` exclusively from that file at each session start. The
+three switches default to off.
+
+```json
+{
+  "nexusQuestionStyle": true,
+  "questionsAsText": true,
+  "autoRoutineQuestions": true
+}
+```
+
+- `nexusQuestionStyle` puts the question first, then one short paragraph of why and facts in plain words.
+  A check sends back a badly shaped question. Off, agents ask in Claude Code's own style. Either way,
+  the recommended answer comes first with its confidence, questions are held while you are away, and a
+  gear answers its own questions.
+- `questionsAsText` shows a question that needs explaining with its explanation in the message. Reply
+  with a letter or your own words. Requires `nexusQuestionStyle`.
+- `autoRoutineQuestions` takes the recommended answers for routine process choices the gear leaves
+  open while you are present, and reports what it chose. A boolean `features.autoRoutineQuestions`
+  in the repo’s `.claude/nexus-agents.json` overrides the profile. Product, scope and approach
+  choices still reach you, as do checkpoints whose findings argue against continuing by default.
 
 ## The decision review
 
@@ -96,7 +125,7 @@ When a feature runs while you are away, its close writes `docs/specs/{slug}/deli
 /plugin install nexus@claude-nexus
 ```
 
-Pick a security mode when prompted, then fully restart Claude Code (plugin load state is latched per session).
+Restart Claude Code to activate the plugin.
 
 ## Stack-specific work
 

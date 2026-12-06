@@ -11,7 +11,7 @@ For an all-clear, return the hand-back without either marker.
 @@QUESTION_END@@
 @@WRITE_BEGIN@@
 Other work in the tree — never touch: @@OTHER_WORK@@.
-Tests: only through the runner's step form, in place of any other test call your rules name — `node "@@RUNNER@@" --profile fast --step --attempt {1|2} --agent codex-seat-@@ROLE@@ --unit @@RUN_UNIT@@ --slug @@SLUG@@ --changed {files} [--files @@TEST_FILES@@] --tree "@@TREE@@" --session @@SESSION@@`.
+Tests: only through the runner's step form, in place of any other test call your rules name — `node "@@RUNNER@@" --profile fast --step --attempt {1|2} --agent codex-seat-@@ROLE@@ --unit @@RUN_UNIT@@ --slug @@SLUG@@ --changed {files} [--files @@TEST_FILES@@] --tree "@@TREE@@" --session @@SESSION@@`. Allow up to 330 s for your own wait on each step-form call.
 Verify roles: @@VERIFY_ROLES@@.
 Questions go to questions.md and end the job. Append `@@MODEL_STAMP@@` to the implementation.md `**Model:**` stamp, keeping its existing history.
 @@WRITE_END@@

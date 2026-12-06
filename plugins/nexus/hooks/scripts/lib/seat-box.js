@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The box a seat or direct job runs in: one `codex exec` job, or one command line, inside a Windows job object its keeper
+ * The box a seat or direct job runs in: one `codex exec` job, or one command, inside a Windows job object its keeper
  * owns (lib/seat-box.ps1), so every process the job starts stays inside it and ends when the box is closed.
  *
  *   node seat-box.js --try    one read-only Codex job through the box, a one-word reply; prints its end
@@ -14,8 +14,9 @@
  * its nearest folder that exists and compared by whole path segments.
  *
  * START. `start` writes the request, then starts the keeper hidden through Windows PowerShell, which reads
- * lib/seat-box.ps1 as text, so no execution policy stops it; a detached node process holds the keeper and
- * exits with it (`keeperPid` is that holder's). It waits for the keeper's
+ * lib/seat-box.ps1 as text, so no execution policy stops it; a detached node process holds the keeper
+ * (`keeperPid` is that holder's). A seat holder serves an enabled host channel after its keeper claims launch.
+ * On keeper exit the holder cuts host command boxes and records any whose end it cannot prove. Start waits for the keeper's
  * `status.json`: a launched job returns its box id and the keeper; a keeper that reports it could not launch, or
  * exits without a status, returns `unavailable` with the keeper's own words. ONE CLAIM DECIDES A LATE KEEPER:
  * the keeper creates `claim` holding `launch` just before it creates the job's process; a start that has waited
@@ -26,15 +27,16 @@
  * start never reported, its folder made first where it is missing, so no later start or keeper launches it.
  * `limitMs` gives the keeper a limit of its own, past which it cuts the job itself; every caller passes its job's.
  * A direct request adds the route, dispatch kind, label, session root, start, deadline and Codex home for
- * collection. The start has a single 60 s launch window. It saves the holder's identity in `holder.json` before the keeper can claim
- * the launch, and the keeper writes its own identity into the launch claim before creating the job process.
+ * collection and has a single 60 s launch window. A seat or direct start saves the holder's identity in
+ * `holder.json` before the keeper can claim the launch. A direct keeper adds its own identity to the claim.
  *
  * THE LAUNCHER is node with the npm package's `bin/codex.js`, found through the `codex` shim on PATH, read for
  * the package and never run; its version is the package's own. The command line is fixed: `exec --json
  * --skip-git-repo-check --sandbox {mode} -C {tree} [-m {model}] [-c model_reasoning_effort={effort}]`, then
  * SANDBOX_SETTINGS each as `-c` — no writable folder added, no network, the Windows sandbox's elevated mode and no
  * approval asked — then `-`, the prompt on stdin; settings given on the command line outrank every Codex config
- * file, and the sandbox check's record binds them. A command runs as `cmd.exe /d /s /c "{command}"`. The job's environment is
+ * file, and the sandbox check's record binds them. A command string runs as `cmd.exe /d /s /c "{command}"`.
+ * A program with an argument list starts directly, with Windows quoting for each argument. The job's environment is
  * the caller's without NODE_TEST_CONTEXT and without any NEXUS_CODEX_ variable, with CLAUDE_PROJECT_DIR set to
  * the tree; it reaches the job through the keeper and is never written to disk.
  *
@@ -69,25 +71,21 @@ const CLAIMED_WAIT_MS = 30000;
 const DIRECT_START_MS = 60000;
 const CUT_WAIT_MS = 30000;
 const LOOKUP_MS = 60000;
+const KEEPER_QUIET_MS = 10000; // [codex-job BR-80]
 const SANDBOXES = ['workspace-write', 'read-only'];
 const SANDBOX_SETTINGS = Object.freeze([
   'sandbox_workspace_write.writable_roots=[]', 'sandbox_workspace_write.network_access=false',
   "windows.sandbox='elevated'", "approval_policy='never'",
 ]);
 const BOX_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const JOB_VARIABLE = /^(NODE_TEST_CONTEXT|NEXUS_CODEX_.*|CLAUDE_PROJECT_DIR)$/i;
+const JOB_VARIABLE = /^(NODE_TEST_CONTEXT|NEXUS_CODEX_.*|NEXUS_SEAT_HANDOVER|CLAUDE_PROJECT_DIR)$/i;
 
 // Windows PowerShell's console host does not start without a console, so the detached process is node, which
-// gives the keeper a hidden console of its own and lives exactly as long as it does.
-const HOLDER = [
-  "const { spawn } = require('child_process');",
-  'const [file, args] = JSON.parse(process.argv[1]);',
-  "const keeper = spawn(file, args, { stdio: 'inherit', windowsHide: true });",
-  "keeper.on('error', (err) => { process.stderr.write(`the keeper could not start: ${err.message}\\n`); process.exit(1); });",
-  "keeper.on('exit', (code) => process.exit(code === null ? 1 : code));",
-].join('\n');
+// gives the keeper a hidden console of its own.
+const HOLDER = "require(process.argv[1]).holdKeeper(JSON.parse(process.argv[2])).then(code => { process.exitCode = code; }, err => { console.error(err.message); process.exitCode = 1; });";
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const boxRoot = (env = process.env) => path.join(seatDir(env), 'box');
 const boxDir = (boxId, env = process.env) => path.join(boxRoot(env), boxId);
 const newBoxId = () => `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
@@ -255,7 +253,7 @@ function processCreated(pid, platform = process.platform, timeout = LOOKUP_MS) {
   }
   if (!pidLives(pid)) return null;
   // A `ps` that cannot take these options (BusyBox) also exits 1 with nothing on stdout: no answer.
-  const res = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout, env: { ...process.env, LC_ALL: 'C' } });
+  const res = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } });
   const out = String(res.stdout || '').trim();
   return !res.error && res.status === 0 && out ? out : undefined;
 }
@@ -293,7 +291,7 @@ function sessionOf(pid, platform = process.platform, until = Infinity) {
     return null;
   }
   if (!pidLives(pid)) return null;
-  const res = spawnSync('ps', ['-o', 'sess=', '-p', String(pid)], { encoding: 'utf8', timeout });
+  const res = spawnSync('ps', ['-o', 'sess=', '-p', String(pid)], { encoding: 'utf8', timeout, windowsHide: true });
   const out = String(res.stdout || '').trim();
   return !res.error && res.status === 0 && /^\d+$/.test(out) ? Number(out) : undefined;
 }
@@ -329,10 +327,11 @@ function started(state, boxId, dir, keeperPid) {
  * Starts one job in a new box: `{tree, sandbox, model, effort, prompt | promptFile}` for Codex, or
  * `{tree, command}` for a command line. `boxId`, `env`, and — for tests — `platform` and `waitMs` are optional.
  */
-function start(opts = {}) {
+function* launchBox(opts) {
   const env = opts.env || process.env;
   const platform = opts.platform || process.platform;
-  const { direct } = opts;
+  const { direct, seat, host } = opts;
+  const recordsHolder = direct || seat || host;
   const directWaitMs = Number(testSeam('NEXUS_CODEX_DIRECT_START_MS', env)) || DIRECT_START_MS;
   const startBy = Date.now() + directWaitMs;
   if (!opts.tree) return { unavailable: 'a box needs the tree its job runs in' };
@@ -343,13 +342,21 @@ function start(opts = {}) {
   const standIn = testSeam('NEXUS_CODEX_BOX', env);
   if (!standIn && platform !== 'win32') return { unavailable: `${windowsOnly(platform)}; no job started` };
   const kind = opts.command !== undefined ? 'command' : 'codex';
+  const argumentList = kind === 'command' && typeof opts.command !== 'string';
   const sandbox = opts.sandbox || 'read-only';
   if (!SANDBOXES.includes(sandbox)) return { unavailable: `the sandbox ${JSON.stringify(sandbox)} is not one of ${SANDBOXES.join(', ')}` };
   const boxId = opts.boxId || newBoxId();
   if (!BOX_ID.test(boxId)) return { unavailable: `the box id ${JSON.stringify(boxId)} is not one of lower-case letters, digits and dashes` };
 
   let launch;
-  if (kind === 'command') {
+  if (argumentList) {
+    const { file, args } = opts.command ?? {};
+    if (typeof file !== 'string' || !file || file.includes('\0') || !Array.isArray(args)
+        || args.some((arg) => typeof arg !== 'string' || arg.includes('\0'))) {
+      return { unavailable: 'a command argument list needs a program and an array of string arguments' };
+    }
+    launch = { application: file, commandLine: commandLine(file, args), path: file, version: null, args };
+  } else if (kind === 'command') {
     const cmd = path.join(env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows', 'System32', 'cmd.exe');
     launch = { application: cmd, commandLine: `${quoteArg(cmd)} /d /s /c "${opts.command}"`, path: cmd, version: null };
   } else {
@@ -385,7 +392,11 @@ function start(opts = {}) {
     fs.writeFileSync(path.join(dir, 'request.json'), JSON.stringify({
       boxId, kind, tree, sandbox, cwd: tree, application: launch.application, commandLine: launch.commandLine, promptFile,
       launcher: { path: launch.path, version: launch.version }, model: opts.model || null, effort: opts.effort || null,
-      command: kind === 'command' ? opts.command : null, limitMs: opts.limitMs > 0 ? opts.limitMs : null, at: new Date().toISOString(),
+      command: kind === 'command' && !argumentList ? opts.command : null,
+      ...(argumentList ? { args: launch.args } : {}),
+      limitMs: opts.limitMs > 0 ? opts.limitMs : null, at: new Date().toISOString(),
+      ...(seat ? { route: 'seat', handover: Boolean(host) } : {}),
+      ...(opts.hostFor ? { hostFor: opts.hostFor } : {}),
       ...(direct ? { route: 'direct', jobKind: direct.jobKind, label: direct.label, sessionRoot: direct.sessionRoot,
         startedAt: direct.startedAt, deadline: direct.deadline,
         codexHome: path.resolve(tree, env.CODEX_HOME || path.join(os.homedir(), '.codex')) } : {}),
@@ -398,12 +409,19 @@ function start(opts = {}) {
   let log = null;
   try {
     log = fs.openSync(path.join(dir, 'keeper.log'), 'w');
-    const [file, args] = standIn
-      ? [process.execPath, [path.resolve(standIn), dir]]
-      : [process.execPath, ['-e', HOLDER, JSON.stringify(['powershell.exe', keeperArgs('run', { box: dir })])]];
+    const keeper = standIn
+      ? { file: process.execPath, args: [path.resolve(standIn), dir] }
+      : { file: 'powershell.exe', args: keeperArgs('run', { box: dir }) };
+    const args = standIn && !seat && !host ? keeper.args : ['-e', HOLDER, __filename, JSON.stringify({
+      ...keeper, dir, host, waitsForIdentity: Boolean(seat || host),
+      standIn: standIn ? path.resolve(standIn) : null, testContext: standIn ? env.NODE_TEST_CONTEXT : null,
+      testTempRoots: standIn ? env.NEXUS_CODEX_TEMP_ROOTS : null,
+    })];
     const childEnv = jobEnv(env, tree);
     if (direct) Object.assign(childEnv, { MSYS_NO_PATHCONV: '1', MSYS2_ARG_CONV_EXCL: '*' });
-    child = spawn(file, args, { detached: true, windowsHide: true, stdio: ['ignore', log, log], env: childEnv, cwd: dir });
+    if (seat || host || opts.hostFor) childEnv.NEXUS_SEAT_HANDOVER = host ? boxId : 'off';
+    childEnv.NEXUS_SEAT_DIR = seats;
+    child = spawn(process.execPath, args, { detached: true, windowsHide: true, stdio: ['ignore', log, log], env: childEnv, cwd: dir });
     child.on('error', () => {});
     child.unref();
   } catch (err) {
@@ -414,7 +432,7 @@ function start(opts = {}) {
   const keeperPid = child.pid;
   if (!keeperPid) return { unavailable: 'the box\'s keeper could not be started', boxId };
 
-  if (direct) {
+  if (recordsHolder) {
     try {
       const left = startBy - Date.now();
       const created = left > 0 && processCreated(keeperPid, platform, left);
@@ -435,8 +453,14 @@ function start(opts = {}) {
   let goneAt = null;
   for (;;) {
     const read = readStatusFile(dir);
-    if (read.status) return started(read.status, boxId, dir, keeperPid);
     const gone = !pidLives(keeperPid);
+    if (read.status) {
+      if (seat && read.status.launched === false && !gone && Date.now() < deadline) {
+        yield 100;
+        continue;
+      }
+      return started(read.status, boxId, dir, keeperPid);
+    }
     if (!claimed && (gone || Date.now() >= deadline)) {
       if (takeClaim(dir, 'abandon')) {
         const tail = logTail(dir);
@@ -451,6 +475,9 @@ function start(opts = {}) {
       return { unavailable: "the box's keeper did not report after claiming the launch — the job may have launched",
         boxId, keeperPid, launchClaimed: true };
     }
+    if (opts.hostFor && claimed && Date.now() >= deadline + claimedWaitMs) {
+      return { unavailable: 'the host keeper claimed the launch without reporting its status', boxId, keeperPid, launchClaimed: true };
+    }
     if (claimed && gone) {
       if (goneAt === null) goneAt = Date.now();
       else if (Date.now() - goneAt >= claimedWaitMs) {
@@ -462,8 +489,75 @@ function start(opts = {}) {
         };
       }
     }
-    sleep(100);
+    yield 100;
   }
+}
+
+function start(opts = {}) {
+  const launch = launchBox(opts);
+  let step = launch.next();
+  while (!step.done) {
+    sleep(step.value);
+    step = launch.next();
+  }
+  return step.value;
+}
+
+async function startAsync(opts) {
+  const launch = launchBox(opts);
+  let step = launch.next();
+  while (!step.done) {
+    await delay(step.value);
+    step = launch.next();
+  }
+  return step.value;
+}
+
+async function holdKeeper({ file, args, dir, host, waitsForIdentity, standIn, testContext, testTempRoots }) {
+  if (waitsForIdentity) {
+    const until = Date.now() + DIRECT_START_MS;
+    while (!fs.existsSync(path.join(dir, 'holder.json'))) {
+      if (!fs.existsSync(dir) || fs.existsSync(path.join(dir, 'claim')) || Date.now() >= until) return 1;
+      await delay(50);
+    }
+    if (readClaim(dir)) return 1;
+  }
+  let server;
+  const keeper = spawn(file, args, { stdio: 'inherit', windowsHide: true });
+  const ended = new Promise((resolve) => {
+    keeper.once('error', (err) => { console.error(`the keeper could not start: ${err.message}`); resolve(1); });
+    keeper.once('exit', (code) => resolve(code ?? 1));
+  });
+  if (!host) return ended;
+
+  const channel = require('./seat-host');
+  const hostEnv = standIn ? require(standIn).hostEnvironment(process.env, testContext, testTempRoots) : process.env;
+  const boxId = path.basename(dir);
+  let tried = false;
+  const tick = () => {
+    if (!keeper.pid || keeper.exitCode !== null || keeper.signalCode !== null || !pidLives(keeper.pid)
+        || readClaim(dir) !== 'launch') return;
+    try {
+      if (!tried) {
+        tried = true;
+        channel.clearChannel(host.tree);
+        channel.channelFolder(host.tree, true);
+        server = channel.createServer({ context: { ...host, boxId }, bookDir: dir, probeOnly: host.probeOnly,
+          start: (opts) => startAsync({ ...opts, env: hostEnv, hostFor: boxId }), readBox: (id) => readBox(id, { env: hostEnv }) });
+      }
+      server?.tick();
+    } catch (err) { console.error(`the host channel could not be served: ${err.message}`); }
+  };
+  tick();
+  const timer = setInterval(tick, 100);
+  const code = await ended;
+  clearInterval(timer);
+  if (server) {
+    await server.stop({ cut: (id) => cutAsync(id, { env: hostEnv }),
+      ended: (entry, firstSeen, until) => !hostBoxEnd(entry, firstSeen, { env: hostEnv, until }).reason });
+    try { channel.clearChannel(host.tree, { remove: true, job: boxId }); } catch (err) { console.error(`the host channel could not be removed: ${err.message}`); }
+  }
+  return code;
 }
 
 function takeClaim(dir, word) {
@@ -471,11 +565,13 @@ function takeClaim(dir, word) {
 }
 
 /** The box's claim, `launch` or `abandon`; null where none was made, `unreadable` for a read that failed. */
-function claimOf(boxId, { env = process.env } = {}) {
-  try { return fs.readFileSync(path.join(boxDir(boxId, env), 'claim'), 'utf8').trim().split(/\s/)[0] || null; } catch (err) {
+function readClaim(dir) {
+  try { return fs.readFileSync(path.join(dir, 'claim'), 'utf8').trim().split(/\s/)[0] || null; } catch (err) {
     return err.code === 'ENOENT' ? null : 'unreadable';
   }
 }
+
+const claimOf = (boxId, { env = process.env } = {}) => readClaim(boxDir(boxId, env));
 
 /** Gives up a box's job before it launches: true where the box holds `abandon`, so no start or keeper launches it. */
 function abandon(boxId, { env = process.env } = {}) {
@@ -496,7 +592,7 @@ function endKeeper(keeper, platform) {
  * Asks the keeper to end the job; after `waitMs` with no `boxClosed`, ends the keeper itself. A status naming another
  * box is never acted on.
  */
-function cut(boxId, { env = process.env, platform = process.platform, waitMs = CUT_WAIT_MS } = {}) {
+function* cutBox(boxId, { env = process.env, platform = process.platform, waitMs = CUT_WAIT_MS }) {
   const dir = boxDir(boxId, env);
   const foreign = (r) => (r.status && r.status.boxId !== boxId
     ? { cut: false, boxClosed: false, reason: `the box's status names another box (${r.status.boxId}), so its keeper is not acted on` }
@@ -511,7 +607,7 @@ function cut(boxId, { env = process.env, platform = process.platform, waitMs = C
     if (foreign(read)) return foreign(read);
     if (read.status && read.status.boxClosed !== undefined) return { cut: true, boxClosed: read.status.boxClosed === true, status: read.status };
     if (read.status && read.status.keeper && !pidLives(read.status.keeper.pid)) break;
-    sleep(500);
+    yield 500;
     read = readStatusFile(dir);
   }
   if (foreign(read)) return foreign(read);
@@ -519,6 +615,71 @@ function cut(boxId, { env = process.env, platform = process.platform, waitMs = C
   const keeper = read.status && read.status.keeper;
   if (!keeper) return { cut: true, boxClosed: false, keeperEnded: 'unknown', status: read.status };
   return { cut: true, boxClosed: false, keeperEnded: endKeeper(keeper, platform), status: read.status };
+}
+
+function cut(boxId, opts = {}) {
+  const cutting = cutBox(boxId, opts);
+  let step = cutting.next();
+  while (!step.done) {
+    sleep(step.value);
+    step = cutting.next();
+  }
+  return step.value;
+}
+
+async function cutAsync(boxId, opts) {
+  const cutting = cutBox(boxId, opts);
+  let step = cutting.next();
+  while (!step.done) {
+    await delay(step.value);
+    step = cutting.next();
+  }
+  return step.value;
+}
+
+function keeperGoneEnd(boxId, status, keeper, firstSeen, until = Infinity) {
+  const hold = (reason) => ({ reason });
+  if (!keeper) return hold('neither the box nor the tree\'s reservation names the box\'s keeper');
+  const lives = processState(keeper, process.platform, until);
+  if (lives === 'alive') return hold(status.boxClosed === false
+    ? `the box's keeper (pid ${keeper.pid}) could not close the box: ${status.closeReason || 'it gave no reason'}`
+    : `the box's keeper (pid ${keeper.pid}) still runs`);
+  if (lives !== 'gone') return hold(`the box's keeper (pid ${keeper.pid}) cannot be looked up`);
+  const mine = sessionOf(process.pid, process.platform, until);
+  if (!Number.isInteger(keeper.session) || !Number.isInteger(mine)) {
+    return hold('the Windows session of the box\'s keeper or of this call cannot be read, so the box\'s job object cannot be looked up');
+  }
+  if (keeper.session !== mine) return hold(`the box ran in Windows session ${keeper.session} and this call runs in session ${mine}, where the box's job object cannot be looked up — call again from session ${keeper.session}`);
+  const seen = firstSeen();
+  if (!Number.isFinite(seen)) return hold('when the box\'s keeper was first seen gone could not be recorded, so its end is not read');
+  const since = Date.now() - seen;
+  if (since < KEEPER_QUIET_MS) return hold(`the box's keeper was first seen gone ${Math.round(since / 1000)} s ago; its end is read once ${KEEPER_QUIET_MS / 1000} s have passed`);
+  const members = Array.isArray(status.members) ? status.members : [];
+  const left = boxLeft({ boxId, members }, { until });
+  if (left.job === 'yes') return hold('the box\'s keeper is gone but its job object still opens, so a process may still be in it');
+  if (left.job !== 'no') return hold('whether the box\'s job object still opens cannot be read');
+  const running = left.members.filter((member) => member.state !== 'gone');
+  if (running.length) return hold(`pid ${running.map((member) => member.pid).join(', ')} of the box still runs or cannot be looked up`);
+  return { leftovers: members };
+}
+
+function hostBoxEnd(entry, firstSeen, { env = process.env, until = Infinity, read = readBox(entry.id, { env, until }) } = {}) {
+  const { id, keeper: named } = entry;
+  if (read.read === 'missing' && abandon(id, { env })) return {};
+  if (read.read !== 'ok') return { reason: `the box's status.json is ${read.read}, so the box's end cannot be seen` };
+  const st = read.status;
+  if (st.boxId !== id) return { reason: `the box's status.json names another box (${st.boxId})` };
+  const written = st.keeper && Number.isInteger(st.keeper.pid) ? st.keeper : null;
+  const failedToLaunch = st.launched === false && st.state === 'failed';
+  if (named && (st.boxClosed !== undefined || failedToLaunch)
+      && (!written || written.pid <= 0 || typeof written.created !== 'string' || !written.created.trim())) {
+    return { reason: "the box's status.json lacks the keeper identity its start reported" };
+  }
+  if (named && written && (written.pid !== named.pid || (written.created || null) !== (named.created || null))) {
+    return { reason: `the box's status.json names another keeper (pid ${written.pid}) than its start reported (pid ${named.pid})` };
+  }
+  if (st.boxClosed === true || (failedToLaunch && !named)) return {};
+  return keeperGoneEnd(id, st, written || named, firstSeen, until);
 }
 
 function tryRun() {
@@ -546,7 +707,7 @@ function tryRun() {
 
 module.exports = {
   SANDBOX_SETTINGS, quoteArg, commandLine, resolveLauncher, available, newBoxId, boxRoot, boxDir, start, readBox, status, cut, boxLeft,
-  processCreated, processState, sessionOf, claimOf, abandon,
+  processCreated, processState, sessionOf, claimOf, abandon, holdKeeper, hostBoxEnd, keeperGoneEnd,
 };
 
 if (require.main === module) {

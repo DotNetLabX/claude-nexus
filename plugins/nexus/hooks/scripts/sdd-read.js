@@ -76,7 +76,7 @@ function mainCheckout(dir) {
   return res.ok ? path.dirname(path.resolve(res.stdout.trim())) : null;
 }
 
-// The folders the session may write, read as guard.js reads them, from every root the session can have.
+// Look for added folders in the settings of each possible session root and in user settings.
 function addedFolders(roots) {
   const configDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const files = [];

@@ -124,14 +124,17 @@ plus severity-rated findings, the code-review verdict file's grammar), kept dist
 model. With no `--model`, the helper reads a Codex helper or done-check job's repo entry first,
 including its model-less form. Otherwise a Speed job reads the first eligible Codex model from its
 job list. A list with no eligible Codex model returns `unavailable`. A job with no list uses the
-account default. Seat jobs take their model from the effective seat entry. Mining keeps its own
-dispatch rules. Model names are shape-checked before launch. A well-shaped model that fails in
-Codex takes that job's fallback.
+account default. Families, full names and the account default follow the name resolution rule
+(→ pipeline-guardrails.md § Model presets). A family seat uses the version recorded by its brief,
+including for questions, while that version is listed. A plain prompt resolves the effective seat
+entry at launch. A withdrawn brief version or a launch failure takes the job's fallback. Mining
+keeps its own dispatch rules.
 
 The helper resolves effort in this order: an explicit dispatch `--effort`, the campaign gear, the
 repo's job or seat entry or the repo list entry for the chosen model, the repo's `codex.effort`, the
-feature gear, then the shipped list entry for that model. A list lookup uses the selected model,
-with the bare entry matched as `codex`. With no applicable effort, Codex takes its account setting.
+feature gear, then the shipped list entry for that model. In list order, match the resolved model
+first, then its family if no entry matches the version. A bare entry matches
+as `codex`. With no applicable effort, Codex takes its account setting.
 The `codex:codex-rescue` forwarder is outside this dispatch path because it cannot enforce the limit.
 
 **Persistence is the dispatching session's.** A read-only job cannot write the verdict file at all,
@@ -297,7 +300,7 @@ line as the stall reason does. No question to the owner and no retry first: a re
 round's header note names the skipped reader and why.
 
 **Under Speed**, a failed or unavailable review job drops the Codex family for this review. The
-dispatcher runs the resolver again with every dropped family, the surviving picks and the round's
+dispatcher runs the resolver again with every dropped family, the original picks in order and the round's
 reader count (→ agents-workflow.md § Critic rounds). Reuse readers who already read. Start a fresh
 reader for an empty slot the resolver fills, even after a late drop. The round gate's `refused`
 still stops the round with no replacement or family drop.
@@ -409,9 +412,10 @@ answers for that unit: `engine` (`codex` or `claude`), the model and effort a jo
 line. Where the engine is `claude` and the role has a Codex entry, write that line — in the communication log, or in
 the architect's own lanes in the next message to the owner and in `summary.md` — and dispatch the role as a Claude
 seat, on the model the line names; never halt and never ask. Where the line says the sandbox check is owed, run the
-`seat-check` call it gives once — a few minutes, one check at a time on the machine — then call `seat` again. A
-coordinator that is itself a spawned agent starts no seat job: it passes `--spawned`, the entry reads as unset, and
-the role is spawned as today.
+`seat-check` call it gives once — a few minutes, one check at a time on the machine — then call `seat` again.
+If `seat` answers Codex and reports that the round trip is owed, run its `seat-check --round-trip` call once before
+the next writing seat start. A coordinator that is itself a spawned agent starts no seat job: it passes `--spawned`,
+the entry reads as unset, and the role is spawned as today.
 
 **One unit, one job.** A unit is one value of the seat's row — for the developer a build slice (the whole plan where
 the plan cuts none), a fix round's list or a hand-up round; for the solo one fix. A job takes one unit and ends: it
@@ -446,6 +450,16 @@ same limit, where no `collect` comes; a keeper gone while the job reads
 the Claude dispatch's step range, fix list and rows, or the solo's failure evidence and failing test files.
 The commit helper stays with the coordinator.
 
+**Step tests.** With hand-over enabled, the in-box runner asks the holder to serve a host rerun after a recognized
+container-engine refusal and confirmation that the in-box commands have ended. The whole step call runs once
+on the host with the same attempt and file selections.
+A call without that refusal or with an unconfirmed process-tree end stays in the box. The runner records the
+in-box failure first and appends a usable host result while that failure is the step's newest record. The
+failure and its appended host record count as one run. If no usable reply arrives, the in-box failure stands.
+The sandbox check proves the command receives its job id and starts a host command box in both layouts before
+it enables hand-over. When that fact is missing or failed, ordinary
+in-box tests still run, the channel stays off, and a refused call fails in the box.
+
 **The question phase.** Where the lane has a Phase 1 today, the developer's first unit is `--unit questions`.
 The read-only seat reads the whole plan and returns its questions, an all-clear, or a blocker. The confirmed
 end's `questions` stage reports where the hand-back went:
@@ -464,10 +478,12 @@ the job early. Route it as today; once it is answered or fixed, the next job sta
 
 **After the job.** `collect` returns what the coordinator acts on:
 - `end` — `confirmed` once the box has closed with no process left in it, or — its keeper gone — once the box's job
-  object and every process it last listed are gone, read from the Windows session the keeper ran in; otherwise
-  `unconfirmed` with the reason: an unconfirmed end holds the unit and the tree, and nothing else writes there until
-  a later `collect` or `seat-release --tree {tree}` confirms it; with the owner present disclose the hold, with the
-  owner away record it as a failed build of that unit;
+  object and every process it last listed are gone, read from the Windows session the keeper ran in. In either case
+  the holder must also have exited and each recorded host run must have ended or failed to start. Once the keeper
+  exits the holder stops admitting requests and cuts any host runs still going. An end without the required evidence
+  is `unconfirmed` with the reason. This holds the unit and the tree, and nothing else writes there until a later
+  `collect` or `seat-release --tree {tree}` confirms it. With the owner present disclose the hold. With the owner
+  away record it as a failed build of that unit.
 - `leftovers` — what the job left running that the box's close ended;
 - `fallback` and `fallbackReason` — the job failed (its box's keeper gone included), was cut or cancelled, or ended
   with no hand-back of the role's own (the fallback, below);
@@ -523,7 +539,8 @@ The rest of that unit stays on Claude; the next unit tries Codex again.
 from its own reading, and the coordinator runs the fresh read-only helper pass itself after the job, its real
 findings going to the round's fix list.
 
-**At close**, before a worktree is removed, run `seat-release --tree {tree} --close`: it ends that folder's Codex
+**At close**, `remove-tree.js` makes the `seat-release --tree {tree} --close` call itself; run it by hand only before a
+worktree is removed by hand. It ends that folder's Codex
 servers while no job runs there, and drops the tree's safety copies and the box folders of its finished jobs.
 Without `--close` it keeps them; a box whose job's end is not finished is never dropped. A box that reported
 nothing — its start stopped — holds the tree for five minutes, then `seat-release` gives its job up and frees the
@@ -534,18 +551,23 @@ to read, so it holds its tree with that reason: a seat start there is refused an
 `unconfirmed`. `seat-release --tree {tree} --legacy` gives it back once no process whose command line names the
 tree runs, by the path given or the one the reservation was made with.
 
-**Not defended.** A seat's test runs take no turn in the machine's test queue; a seat reads any file the user can,
-secret files included, as read-only Codex jobs already do; more than two runs of one step are counted and reported,
-never stopped. The box holds what the job starts the ordinary way, and nothing else: a process the job starts
-through a scheduled task, a Windows service or Windows' management interface, which ordinary build and test
-commands never do; a program already running outside the box before the job — a container engine, a Linux
-subsystem, a build daemon another session started — that the job's commands hand work to, as a Claude developer's
-build does today; for an earlier-design reservation, a process that names the tree some other way than on its
-command line; a solo's verify commands, which run with the user's own rights once the job has ended — boxed for
-their lifetime, not sandboxed, as a Claude solo's stop runs the same commands; an MCP server a trusted project's
-Codex config starts, which the box ends with the job but which runs with the user's own rights, as an MCP server
-Claude Code starts does; and a person who sets the helper's
-test-only settings by hand in a session, since the plugin binds agents and trusts people.
+**Not defended.** A seat's test runs take no turn in the machine's test queue. A seat reads any file the user can,
+secret files included, as read-only Codex jobs already do. More than two runs of one step are counted and reported,
+never stopped. The box holds processes the job starts the ordinary way. A process started through a scheduled
+task, a Windows service or Windows' management interface falls outside that containment. Ordinary build and test
+commands start no such process. The job can also send work to a program already running outside its box, such as
+a Linux subsystem or a build daemon another session started, as a Claude developer's build can.
+
+On a machine whose sandbox user the container engine does not admit, the seat's own commands cannot reach the
+engine. With hand-over enabled, an eligible refused call runs on the host as the owner. What that run starts in
+the engine can outlive the box.
+
+For an earlier-design reservation the process check can only find a process that names the tree on its command
+line. A solo's verify commands run with the user's own rights once the job has ended, as a Claude solo's stop runs
+the same commands. Their boxes constrain their lifetime and the commands run outside the Codex sandbox.
+The box ends an MCP server a trusted project's Codex config
+starts, and the server runs with the user's own rights, as an MCP server Claude Code starts does. The plugin
+binds agents and trusts a person who sets the helper's test-only settings by hand in a session.
 
 ## Done check <!-- id: done-check -->
 
@@ -555,7 +577,8 @@ test-only settings by hand in a session, since the plugin binds agents and trust
 with no `codexModel`, including `"codex"`, means the bare account-default slot. Where no override
 wins under Speed, use `model-preset.js readers --job doneCheck --author {models} --codex available|absent --count 1 --no-author-fill --json`.
 Run the check on Codex when its resolved first slot is Codex and differs from each author model.
-Apply the same comparison to a Codex override, including the unnamed-writer and unknown-default
+Compare a named Codex override with each named Codex author using the case-folded `comparison` field (→ pipeline-guardrails.md § Model presets).
+Apply the same independence rules to a Codex override, including the unnamed-writer and unknown-default
 cases (→ agents-workflow.md § Critic rounds). Otherwise spawn the architect as in the presets without
 job lists. Honor a usable Claude override in the same order, then use the preset's done-check model
 and effort, else the architect's resolved model. Under Speed the list decides only whether the check

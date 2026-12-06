@@ -1,5 +1,227 @@
 # nexus — Changelog
 
+## [2.4.180] — 2026-12-06
+- With questions as text on, an attended main session that ends its turn on a home-made lettered question — options A/B/C… that the closing "Stopped — needs you" line names, with no question line of the text form for them — is sent back once to ask it in the text form (F522). The check runs inside the existing end-of-turn hook, reads at most the last 256 KB of the transcript, and lets the turn through whenever it cannot read the final message whole; spawned agents, headless and owner-away runs are not checked. The main session's start line now names where the text form lives.
+- PATCH bump.
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - estate raise: plugins/nexus/rules/on-demand/research-before-asking.md 49348→49458 B — F522: the text form names its end-of-turn check
+
+## [2.4.179] — 2026-12-06
+- The automatic short version (F513's Stop hook and its MessageDisplay filter) is removed on the owner's ruling. Saying "short version" now asks for one: the reply form points to `rules/on-demand/reply-forms/short-version.md`, which keeps the long answer's bullets and never writes more than two or three lines of plain text in a row.
+- PATCH bump.
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - rule (always-on reply-form envelope — injected every session)
+  - estate raise: plugins/nexus/rules/on-demand/reply-forms/short-version.md 0→1314 B — adhoc-ShortVersionOnRequest: the automatic short version is removed; the owner asks for it by saying 'short version' (reply-form sentence + on-demand rule with a bullet-shape fix), owner 2026-12-06
+  - estate raise: plugins/nexus/rules/reply-style/reply-form.md 641→780 B — adhoc-ShortVersionOnRequest: the automatic short version is removed; the owner asks for it by saying 'short version' (reply-form sentence + on-demand rule with a bullet-shape fix), owner 2026-12-06
+
+## [2.4.178] — 2026-12-05
+- Every spawned nexus pipeline role, developer and solo included, is now told at spawn where the plugin's on-demand rules folder is, so the `→ {file}.md §` pointers in its agent file resolve — before, only the main session got that path. After a compact, the restore pointer now says a role file too big for one Read (the architect and team-lead files are over the tool's 256 KB limit) is read in parts through its last line.
+- PATCH bump.
+  - hook behavior/enforcement change
+
+## [2.4.177] — 2026-12-04
+- The short-version Stop hook now sends one line naming an on-demand rule file (`rules/on-demand/hook-prompts/short-version.md`) instead of its 12-line instruction, which Claude Code printed in full on the owner's screen under "Stop hook reported a problem".
+- PATCH bump.
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - estate raise: plugins/nexus/rules/on-demand/hook-prompts/short-version.md 0→1438 B — adhoc-ShortVersionOneLine: the short-version instruction moved out of the Stop hook's on-screen message into an on-demand file (owner, 2026-12-04)
+
+## [2.4.176] — 2026-12-04
+- F513: after a long free-form answer (150+ prose words) in an attended main session, a Stop hook asks the agent for a short version written after the work; replies in a Nexus format (topic tables, idea rounds, Decide/Read topics, question forms) are never touched. `/nexus:style off` turns it off with the reply form.
+- PATCH bump.
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+
+## [2.4.175] — 2026-12-03
+- PATCH bump.
+  - with auto routine questions on and the owner present, the "plan only" question takes its recommended option instead of being asked (adhoc-PlanOnlyAuto, owner ruling 2026-12-03)
+  - agent instruction/behavior change
+  - shipped command changed
+  - skill change (questions-format)
+  - estate raise: plugins/nexus/agents/architect.md 279398→279409 B — adhoc-PlanOnlyAuto: the architect resolves the plan only question instead of asking it (owner, 2026-12-03)
+
+## [2.4.174] — 2026-12-02
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - rule (always-on prohibitions envelope — injected every session)
+  - skill change (create-implementation-plan)
+  - skill change (declare-verify-roles)
+  - skill change (questions-format)
+  - skill change (summary-format)
+  - estate raise: plugins/nexus/agents/architect.md 274629→279398 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/agents/developer.md 55183→55357 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/agents/learner.md 75165→76233 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/agents/po.md 95998→97504 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/agents/solo.md 41079→41732 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/agents/team-lead.md 295989→300915 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 138812→140045 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/rules/on-demand/research-before-asking.md 47696→49348 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/rules/prohibitions/prohibitions.md 3971→4033 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/skills/create-implementation-plan/references/plan-template.md 20101→20189 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/skills/declare-verify-roles/SKILL.md 18410→19486 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 39065→42144 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+  - estate raise: plugins/nexus/skills/summary-format/SKILL.md 13915→13971 B — F508: auto answers routine questions - the rule, its kept marks and the ask sites that follow it
+
+## [2.4.173] — 2026-12-01
+- PATCH bump.
+  - skill change (plugin-feedback)
+  - estate raise: plugins/nexus/skills/plugin-feedback/SKILL.md 5179→6028 B — F502-SessionExperiences: the new session-experiences skill (nexus-pro) and the plugin-feedback skill's seam to it, plan steps 10 and 12
+
+## [2.4.172] — 2026-11-30
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - estate raise: plugins/nexus/agents/architect.md 274064→274629 B — F497-CodexFamilyNames: Codex family names resolve to the newest listed version; the rules and the generated agent copies say how a family is read, compared case-insensitively and launched
+  - estate raise: plugins/nexus/agents/learner.md 74756→75165 B — F497-CodexFamilyNames: Codex family names resolve to the newest listed version; the rules and the generated agent copies say how a family is read, compared case-insensitively and launched
+  - estate raise: plugins/nexus/agents/po.md 95589→95998 B — F497-CodexFamilyNames: Codex family names resolve to the newest listed version; the rules and the generated agent copies say how a family is read, compared case-insensitively and launched
+  - estate raise: plugins/nexus/agents/team-lead.md 295424→295989 B — F497-CodexFamilyNames: Codex family names resolve to the newest listed version; the rules and the generated agent copies say how a family is read, compared case-insensitively and launched
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 138656→138812 B — F497-CodexFamilyNames: Codex family names resolve to the newest listed version; the rules and the generated agent copies say how a family is read, compared case-insensitively and launched
+  - estate raise: plugins/nexus/rules/on-demand/codex-dispatch.md 57817→58226 B — F497-CodexFamilyNames: Codex family names resolve to the newest listed version; the rules and the generated agent copies say how a family is read, compared case-insensitively and launched
+  - estate raise: plugins/nexus/rules/on-demand/pipeline-guardrails.md 37008→37238 B — F497-CodexFamilyNames: Codex family names resolve to the newest listed version; the rules and the generated agent copies say how a family is read, compared case-insensitively and launched
+
+## [2.4.171] — 2026-11-30
+- PATCH bump.
+  - F495-QuestionSwitchesPerUser: `nexusQuestionStyle` and `questionsAsText` are read only from your profile — top-level keys of `nexus/profile.json` in your Claude Code config folder, off unless the JSON `true` — and no longer from a repo's `features`. A new session-start and spawn line reports both; a repo that still sets the old keys is told once per start where they moved. A profile with a byte-order mark now reads.
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - estate raise: plugins/nexus/rules/on-demand/research-before-asking.md 47624→47696 B — F494-QuestionsAsText added the text form (+4,938 B); F495-QuestionSwitchesPerUser moves its two switches from the repo to the person's profile and names the line that reports them (+72 B)
+
+## [2.4.170] — 2026-11-30
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - rule (on-demand tier — read on trigger)
+  - skill change (create-architecture-doc)
+  - estate raise: plugins/nexus/agents/developer.md 55152→55183 B — F496-MapsThenCode: the three navigation agents each state in one clause that maps may come first and the code is always read, since a spawned agent may not open the rule; the pre-edit reads name both documents and code; the README lines follow
+  - estate raise: plugins/nexus/agents/solo.md 41019→41079 B — F496-MapsThenCode: the three navigation agents each state in one clause that maps may come first and the code is always read, since a spawned agent may not open the rule; the pre-edit reads name both documents and code; the README lines follow
+  - estate raise: plugins/nexus/rules/on-demand/kb-maintenance.md 8200→8227 B — F496-MapsThenCode: the three navigation agents each state in one clause that maps may come first and the code is always read, since a spawned agent may not open the rule; the pre-edit reads name both documents and code; the README lines follow
+
+## [2.4.169] — 2026-11-29
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - skill change (questions-format)
+  - estate raise: plugins/nexus/agents/architect.md 273495→274259 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/agents/developer.md 55059→55152 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/agents/learner.md 74693→74756 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/agents/po.md 95416→95589 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/agents/solo.md 41005→41019 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/agents/team-lead.md 295064→295424 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 138417→138656 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/rules/on-demand/research-before-asking.md 42686→47624 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/skills/questions-format/SKILL.md 8791→9026 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 38841→39065 B — F494-QuestionsAsText: questions that need explaining are written as text behind questionsAsText
+
+## [2.4.168] — 2026-11-29
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - estate raise: plugins/nexus/agents/architect.md 273325→273495 B — F493 - the folder of finished work is deleted at the end: one rule paragraph, its pointers and the campaign's two passages
+  - estate raise: plugins/nexus/agents/solo.md 40823→41005 B — F493 - the folder of finished work is deleted at the end: one rule paragraph, its pointers and the campaign's two passages
+  - estate raise: plugins/nexus/agents/team-lead.md 293217→295064 B — F493 - the folder of finished work is deleted at the end: one rule paragraph, its pointers, the codex-dispatch sentence and the campaign's two passages
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 136741→138417 B — F493 - the folder of finished work is deleted at the end: one rule paragraph, its pointers, the codex-dispatch sentence and the campaign's two passages
+  - estate raise: plugins/nexus/rules/on-demand/codex-dispatch.md 57754→57817 B — F493 - the folder of finished work is deleted at the end: one rule paragraph, its pointers, the codex-dispatch sentence and the campaign's two passages
+
+## [2.4.167] — 2026-11-29
+- PATCH bump.
+- `features.pullRequests` (off by default) decides pull requests. On, every lane that closes on a branch — team lead,
+    architect, a main-session solo — asks one question, pull request or merge, before anything is pushed, and a pull
+    request ends the run. Off or absent, no pull request question and today's merge and push questions.
+  - **`prTail` is gone, with no fallback:** a repo that set `prTail: true` sets `"features": { "pullRequests": true }`.
+  - The worktree of a pull request is removed by the session that merged it, once GitHub reports it merged.
+  - No session asks for, offers or suggests publishing or deploying the software.
+  - agent instruction/behavior change
+  - shipped command changed
+  - rule (on-demand tier — read on trigger)
+  - rule (always-on prohibitions envelope — injected every session)
+  - skill change (edit-shipped-plugin-skill)
+  - skill change (questions-format)
+  - estate raise: plugins/nexus/agents/architect.md 272295→273325 B — F428-MergeOrPullRequest: the pull request flag and its one question on every lane, the always-on publish rule, and the rule-file cleaning check
+  - estate raise: plugins/nexus/agents/solo.md 39698→40823 B — F428-MergeOrPullRequest: the pull request flag and its one question on every lane, the always-on publish rule, and the rule-file cleaning check
+  - estate raise: plugins/nexus/agents/team-lead.md 292469→293217 B — F428-MergeOrPullRequest: the pull request flag and its one question on every lane, the always-on publish rule, and the rule-file cleaning check
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 136660→136741 B — F428-MergeOrPullRequest: the pull request flag and its one question on every lane, the always-on publish rule, and the rule-file cleaning check
+  - estate raise: plugins/nexus/skills/edit-shipped-plugin-skill/SKILL.md 16272→16649 B — F428-MergeOrPullRequest: the pull request flag and its one question on every lane, the always-on publish rule, and the rule-file cleaning check
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 37185→38841 B — F428-MergeOrPullRequest: the pull request flag and its one question on every lane, the always-on publish rule, and the rule-file cleaning check
+
+## [2.4.166] — 2026-11-29
+- PATCH bump.
+  - Specs, plans and their reviews are written in the main checkout on the default branch, with no branch or worktree
+    question; the build settles the tree right before its first developer, and a feature keeps one tree.
+  - The approved plan is committed on the default branch before a separate tree is cut, or moved there in a repo that
+    merges through pull requests. A build with the owner away opens its own worktree instead of switching the shared
+    folder, and a developer's step commit names the round's tree.
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - rule (always-on prohibitions envelope — injected every session)
+  - skill change (questions-format)
+  - estate raise: plugins/nexus/agents/architect.md 271970→272295 B — F492-PlanOnMain: planning elects no tree, one tree per feature, the transfer rule and the away worktree
+  - estate raise: plugins/nexus/agents/po.md 95201→95416 B — F492-PlanOnMain: planning elects no tree, one tree per feature, the transfer rule and the away worktree
+  - estate raise: plugins/nexus/agents/solo.md 39391→39698 B — F492-PlanOnMain: planning elects no tree, one tree per feature, the transfer rule and the away worktree
+  - estate raise: plugins/nexus/agents/team-lead.md 290650→292469 B — F492-PlanOnMain: planning elects no tree, one tree per feature, the transfer rule and the away worktree
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 134897→136660 B — F492-PlanOnMain: planning elects no tree, one tree per feature, the transfer rule and the away worktree
+  - estate raise: plugins/nexus/rules/prohibitions/prohibitions.md 3960→3972 B — F492-PlanOnMain: planning elects no tree, one tree per feature, the transfer rule and the away worktree
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 37016→37185 B — F492-PlanOnMain: planning elects no tree, one tree per feature, the transfer rule and the away worktree
+
+## [2.4.165] — 2026-11-28
+- PATCH bump.
+  - The seat box's two `ps` lookups (process start time, process session) now start hidden like every other start the
+    run loop can reach, so the campaign's hidden-start check passes again.
+
+## [2.4.164] — 2026-11-28
+- PATCH bump.
+  - skill change (improve-skills)
+  - estate raise: plugins/nexus/skills/improve-skills/SKILL.md 14441→14539 B — F490-SkillToolsUpdate: the skill check's two new warnings named in improve-skills and evaluate-skill
+
+## [2.4.163] — 2026-11-26
+- The core guard no longer refuses a push to `main` or a write outside the session's folders in an attended session in bypass or don't-ask mode, where Claude Code shows no hook question: the agent's own question in the chat is the ask. A helper, a headless run or the owner-away mark is still refused with the way out, other modes still ask, and the role checks are unchanged (adhoc-GuardAsksInBypass, owner ruling 2026-11-26).
+- PATCH bump.
+  - hook behavior/enforcement change
+
+## [2.4.162] — 2026-11-25
+- The core guard keeps two limits and drops its own safety list (F426): a push to `main` and a write outside the session's folders, its working copies and its linked repos are asked where a person can answer, and refused with the way out (the `!` prefix, or how to link the folder) where nobody can; the role checks always run and now cover Dart files. The install-time `security_mode` setting is gone: a team that chose `hardened` loses its blocks (deletes outside the project, admin rights, force-push, hard reset, remote scripts, publishing, secret files) — Claude Code's own permission settings cover those. The close's push question is asked for `main` only, and with the owner away `main` stays local and the owed push is listed. A main-session product owner may start a read-only helper for a fact about the code. Known limits are listed in ADR-193.
+- PATCH bump.
+  - plugin.json metadata change
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - skill change (create-feature-spec)
+  - skill change (questions-format)
+  - estate raise: plugins/nexus/agents/architect.md 271927→271970 B — F426-PoPublishFeedback: the push to main is asked where a person can answer and held and listed elsewhere; the product push confirms the named destination; a main-session PO may start a read-only code-fact helper (plan steps 6, 7, 9 and review fix rounds 1-2); the guard's safety list and security setting are removed elsewhere
+  - estate raise: plugins/nexus/agents/po.md 94201→95201 B — F426-PoPublishFeedback: the push to main is asked where a person can answer and held and listed elsewhere; the product push confirms the named destination; a main-session PO may start a read-only code-fact helper (plan steps 6, 7, 9 and review fix rounds 1-2); the guard's safety list and security setting are removed elsewhere
+  - estate raise: plugins/nexus/agents/solo.md 39347→39391 B — F426-PoPublishFeedback: the push to main is asked where a person can answer and held and listed elsewhere; the product push confirms the named destination; a main-session PO may start a read-only code-fact helper (plan steps 6, 7, 9 and review fix rounds 1-2); the guard's safety list and security setting are removed elsewhere
+  - estate raise: plugins/nexus/skills/create-feature-spec/SKILL.md 8994→9007 B — F426-PoPublishFeedback: the push to main is asked where a person can answer and held and listed elsewhere; the product push confirms the named destination; a main-session PO may start a read-only code-fact helper (plan steps 6, 7, 9 and review fix rounds 1-2); the guard's safety list and security setting are removed elsewhere
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 36973→37016 B — F426-PoPublishFeedback: the push to main is asked where a person can answer and held and listed elsewhere; the product push confirms the named destination; a main-session PO may start a read-only code-fact helper (plan steps 6, 7, 9 and review fix rounds 1-2); the guard's safety list and security setting are removed elsewhere
+
+## [2.4.161] — 2026-11-25
+- PATCH bump.
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - estate raise: plugins/nexus/rules/on-demand/codex-dispatch.md 56276→57754 B — F475-CodexSeatDatabaseTests: § Seat job states how a seat's test call the container engine refused is handed to the host during the job (spec rules 9 and 12)
+
+## [2.4.160] — 2026-11-24
+- The architect looks up the developer and solo seat before every start in its own lanes, so a Codex seat is never started as Claude; additions put to the owner to keep or drop show how rare their case is and what they cost to build.
+  - agent instruction/behavior change
+  - shipped command changed
+  - skill change (questions-format)
+  - estate raise: plugins/nexus/agents/architect.md 271916→271927 B — adhoc-AdditionScoresSeatLookup: the architect looks up the developer and solo seat before every start; additions put to the owner carry rarity and effort scores
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 36803→36973 B — adhoc-AdditionScoresSeatLookup: the architect looks up the developer and solo seat before every start; additions put to the owner carry rarity and effort scores
+
 ## [2.4.159] — 2026-11-24
 - Clarify how POs write criteria that exercise the change, keep unresolved scope or solution choices open, and turn feedback points into optional flows.
   - agent instruction/behavior change

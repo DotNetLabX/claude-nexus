@@ -1,8 +1,8 @@
 'use strict';
 /**
  * Shared path predicates for the Nexus hooks. `isCodeFile` is the application-source predicate of
- * guard.js, pipeline-gate.js and boundary-detector.js; `isScratchPath` is also read by guard.js and
- * prohibition-gate.js. Extracted from three drifted copies (RecipeEstateAudit, 2026-06-18) so the
+ * guard.js, pipeline-gate.js and boundary-detector.js; `isScratchPath` is shared by
+ * prohibition-gate.js and other hooks. Extracted from three drifted copies (RecipeEstateAudit, 2026-06-18) so the
  * enforcement boundary is defined once.
  *
  * "Code" = an application-source extension, OUTSIDE the doc/system areas. Markdown / JSON / YAML /
@@ -15,8 +15,7 @@
  *     a Windows path (`src\Foo.cs`, `.claude\x.md`) is classified identically to its POSIX form. The
  *     two callers that previously normalized only at their call site now get it from the predicate;
  *     boundary-detector's predicate previously did NOT normalize at all.
- *   - Extension set is the UNION of the three prior copies. The only net effect is that pipeline-gate
- *     now treats `.sh`/`.ps1` as source (it omitted them); guard and boundary-detector already had them.
+ *   - The shared extension list includes shell scripts and Dart source.
  *
  * Scratch paths (BUG-19). The session scratch folder the platform hands every agent lives under
  * `{CLAUDE_CODE_TMPDIR or os.tmpdir()}/claude/`, which the platform realpaths (Claude Code 2.1.274),
@@ -28,13 +27,14 @@
  *
  * Memory paths (BUG-21). Auto memory lives at `{config dir}/projects/{project}/memory/`, a sibling of
  * the session transcript folder, so the payload's `transcript_path` locates it whatever the profile.
- * Any project's folder under that `projects/` counts: a session launched inside a worktree keeps its
- * transcripts in its own project folder while the memory folder is the repo's. A relocated
- * `autoMemoryDirectory` is not recognised and stays policed.
+ * The shared memory predicate admits project memory under that `projects/` folder because worktrees
+ * share their repository's memory. The guard checks the session and repository folders separately.
+ * A relocated `autoMemoryDirectory` stays policed.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { checkoutRoot } = require('./working-copies');
 
 // Case is kept: these predicates open exemptions, and a fold would admit a differently-cased sibling on
 // a case-sensitive filesystem. A case mismatch only keeps a check firing. The drive letter alone is
@@ -83,9 +83,14 @@ function isMemoryPath(fp, root, transcriptPath) {
 
 function isCodeFile(fp, root) {
   if (isScratchPath(fp, root)) return false;
-  const p = String(fp).replace(/\\/g, '/').toLowerCase();
+  let p = String(fp).replace(/\\/g, '/').toLowerCase();
+  if (!/\.(cs|ts|tsx|js|jsx|mjs|cjs|vue|css|scss|sass|less|py|go|java|kt|rb|rs|php|c|h|cpp|hpp|cc|swift|sql|sh|ps1|razor|cshtml|dart)$/.test(p)) return false;
+  if (/(^|\/)(docs|\.claude)\//.test(p) && path.isAbsolute(fp)) {
+    const checkout = checkoutRoot(fp);
+    if (checkout) p = path.relative(checkout, fp).replace(/\\/g, '/').toLowerCase();
+  }
   if (/(^|\/)(docs|\.claude)\//.test(p)) return false;
-  return /\.(cs|ts|tsx|js|jsx|mjs|cjs|vue|css|scss|sass|less|py|go|java|kt|rb|rs|php|c|h|cpp|hpp|cc|swift|sql|sh|ps1|razor|cshtml)$/.test(p);
+  return true;
 }
 
 module.exports = { isCodeFile, isScratchPath, isMemoryPath };

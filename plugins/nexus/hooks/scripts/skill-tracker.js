@@ -56,8 +56,7 @@
 // The line itself is built and written by lib/skill-log.js, shared with any script recording a skill no Skill
 // call loaded.
 const { skillLine, appendSkillLine } = require('./lib/skill-log');
-// Shared with audit-logger.js and guard.js — the '|| persona || main' attribution chain's middle
-// tier. Was a hand-copied local definition until F45-RuntimeDriftHardening Step 3.
+// Shares the session persona reader with audit-logger.js and guard.js.
 const { readSessionPersona } = require('./lib/read-session-persona');
 const { readRoundToken } = require('./lib/round-token');
 

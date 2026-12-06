@@ -1,6 +1,18 @@
 # nexus-dotnet — Changelog
 
 
+## [2.1.14] — 2026-11-25
+- PATCH bump.
+  - plugin.json metadata change
+
+## [2.1.13] — 2026-11-24
+- the module and service guides (`create-module-claude-md`, `create-service-claude-md`) are no longer person-only: the architect runs them while planning, before the plan is written, so a feature that adds a module or service builds from `create-module` / `create-service` with no stop for the owner; the axis confirmation stays a planning question, and with the owner away the values go on the run's list (knowledge-gateway feedback, adhoc-ModuleGuideAtPlanTime)
+  - skill change (create-module-claude-md)
+  - skill change (create-service-claude-md)
+  - skill change (system-design)
+  - estate raise: plugins/nexus-dotnet/skills/create-module-claude-md/SKILL.md 4584→5090 B — adhoc-ModuleGuideAtPlanTime: the module and service guides run while the architect plans, confirmed with the owner there, and with the owner away their values go on the run's list (knowledge-gateway feedback)
+  - estate raise: plugins/nexus-dotnet/skills/create-service-claude-md/SKILL.md 4236→4637 B — adhoc-ModuleGuideAtPlanTime: the module and service guides run while the architect plans, confirmed with the owner there, and with the owner away their values go on the run's list (knowledge-gateway feedback)
+
 ## [2.1.12] — 2026-11-13
 - PATCH bump.
   - hook behavior/enforcement change

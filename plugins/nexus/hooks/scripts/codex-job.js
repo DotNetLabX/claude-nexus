@@ -12,7 +12,7 @@
  *   node codex-job.js jobs    --label <text>
  *   node codex-job.js sweep
  *   node codex-job.js seat-release --tree <absolute path> [--close] [--legacy]
- *   node codex-job.js seat-check
+ *   node codex-job.js seat-check [--round-trip]
  *   node codex-job.js seat --role <role> --slug <slug> [--tree <absolute path>] [--spawned]
  *
  * THE CRITIC-ROUND SCHEDULE. A `start` labelled `{slug} {spec-review|plan-review} round {n}` is
@@ -166,14 +166,17 @@
  * run the probe script the helper put there, and cut at its own limit. Only once both jobs' ends are confirmed
  * from their boxes does the helper read the probe's result file, the repository and each box's `leftovers` —
  * never the model's message — and record the result whole; an end it cannot confirm fails the check and keeps
- * its layouts. A standing pass is reused; one check runs at
+ * its layouts. The jobs also prove the host round trip in both layouts. That result gates hand-over only.
+ * `seat-check --round-trip` adds the result to an older standing pass without repeating the sandbox probes.
+ * A standing pass is reused; one check runs at
  * a time on the machine, and a caller that finds one running waits for its record. The check's own two
  * jobs are the one writing start made without a pass. `seat` prints whether a role's seat runs on Codex
  * now — the engine; the model and effort the seat runs on, a Codex job's or, on Claude, the role's own
  * without its Codex entry (the gear's where a gear decided), with the entry's Codex settings beside it as
  * `codexModel` and `codexEffort`; one disclosure line naming the seat, the reason and that model; and `read`,
  * the rule section the coordinator follows for the unit. It never runs the check: with no
- * usable record it answers that the check is owed and gives the `seat-check` call. It never refuses
+ * usable record it answers that the check is owed and gives the `seat-check` call. With a standing pass that
+ * lacks the round-trip result, it answers Codex and gives the `seat-check --round-trip` call. It never refuses
  * and asks nothing. `seat` and a seat start name the seat table file they read as `seatTable` wherever it is not
  * the shipped one, which only the test runner can change (lib/codex-entry.js).
  *
@@ -182,8 +185,9 @@
  * carries the selected slot for a non-seat job other than mining. The value `codex` uses the user's
  * default. Without the flag, a helper or done check honours its Codex job entry first, else Speed
  * takes the first eligible Codex entry in the job's list. When that list has none, the intent is
- * recorded as unstarted. A seat takes its own `codexModel`. Names and efforts use the shapes in
- * lib/codex-entry.js.
+ * recorded as unstarted. Model names and efforts use the shapes in lib/codex-entry.js.
+ * A Codex family resolves through lib/model-presets.js. A family seat uses the version its
+ * generated brief recorded while that version remains listed, or resolves at launch for a plain prompt.
  * Effort comes from the dispatch, campaign gear, repo job or list entry, repo `codex.effort`, feature
  * gear, then shipped list entry, in that order. List effort is looked up by the model being sent.
  * The start and intent lines record the model and effort sent.
@@ -295,7 +299,8 @@
  * `confirmed` when the box's status — naming this box, and the keeper the start recorded where it recorded one —
  * reads `boxClosed: true`, or — the keeper gone by pid and creation time — when this call runs in the Windows session the keeper ran in, 10 s have
  * passed since a call first saw the keeper gone (recorded in the reservation by that call), the box's job object
- * no longer opens and no process the box last listed lives. Otherwise it is `unconfirmed` with its reason and the tree stays held: so for a call
+ * no longer opens and no process the box last listed lives. A seat's recorded holder must also have exited and
+ * its booked host command boxes must be settled. Otherwise the end is `unconfirmed` and the tree stays held: so for a call
  * in another session, a status.json missing, unreadable or naming another box, and a reservation that exists
  * but cannot be read, which is never read as given back. `collect` returns the end (`end`, `endReason`), what
  * the box ended that the job left running (`leftovers`), the fallback, `finishedSteps` and the finished
@@ -379,6 +384,7 @@ const seatBox = require('./lib/seat-box');
 const { codexRoute, SWITCH_OFF } = require('./lib/codex-route');
 const seatAfter = require('./lib/seat-after');
 const seatBrief = require('./lib/seat-brief');
+const { BOOK: HOST_BOX_BOOK } = require('./lib/seat-host');
 const fileLock = require('./lib/file-lock');
 const { isSafeId } = require('./lib/safe-id');
 const { readRoundToken } = require('./lib/round-token');
@@ -410,7 +416,6 @@ const FINAL_STAGES = ['end', 'carry', 'copy', 'checks', 'after', 'free'];
 const FINALIZE_WAIT_MS = 30000;
 const START_WINDOW_MS = 5 * 60000;
 const FINALIZE_STALE_MS = 10 * 60000;
-const KEEPER_QUIET_MS = 10000;
 const LOST_REASON = 'lost — the Codex companion holds no record of the job';
 const NOT_FOUND = /No job found for/;
 const LOST_RECHECK_MS = 2000;
@@ -506,7 +511,6 @@ function jobEffort(entry, name) {
   return null;
 }
 
-// Shape only: a name that cannot be read as a flag or carry a space. Which names exist is Codex's to answer.
 function jobModel(entry, name) {
   if (!('codexModel' in entry)) return null;
   if (codexEntry.modelName(entry.codexModel)) return entry.codexModel;
@@ -523,18 +527,26 @@ function companionSlot(opts, root, entry, entryName) {
   if (!selected && (kind === HELPER_KIND || kind === 'doneCheck') && typeof entry?.model === 'string') {
     selected = jobModel(entry, entryName) || 'codex';
   }
+  const { codexModels } = selected || list ? presets.codexAccount() : {};
   if (!selected && list) {
-    const { codexModels } = presets.codexAccount();
     selected = list.find((item) => presets.eligibleCodex(item, codexModels))?.model;
-    if (!selected) return { model: null, unavailable: `no Codex model of the ${job} list is on this account` };
+    if (!selected) {
+      const missing = list.filter((item) => presets.resolveCodexModel(item.model, codexModels) === null)
+        .map((item) => item.model);
+      const detail = missing.length ? ` (no listed version of ${[...new Set(missing)].join(', ')})` : '';
+      return { model: null, unavailable: `no Codex model of the ${job} list is on this account${detail}` };
+    }
   }
-  const effort = list?.find((item) => item.model === selected)?.effort ?? null;
+  const model = presets.resolveCodexModel(selected, codexModels);
+  if (model === null) return { model: null, unavailable: unavailableFamily(selected) };
+  const effort = list && model ? presets.codexListEntry(list, model, codexModels)?.effort ?? null : null;
   const repo = resolved?.repoLists?.includes(job);
-  return { model: selected && selected !== 'codex' ? selected : null, repoEffort: repo ? effort : null, shippedEffort: repo ? null : effort };
+  return { model: model && model !== 'codex' ? model : null, repoEffort: repo ? effort : null, shippedEffort: repo ? null : effort };
 }
 
-// A seat setting's effort and model as sent; a value the entry names outside the levels or the shape is
-// not sent and is named on stderr.
+const unavailableFamily = (family) => `${family} has no version listed by the Codex account`;
+
+// A seat effort outside the Codex levels is warned about on stderr and omitted from the launch.
 function seatEffort(setting, role) {
   if (!setting || !('effort' in setting.entry)) return null;
   if (setting.effort) return setting.effort;
@@ -542,11 +554,31 @@ function seatEffort(setting, role) {
   return null;
 }
 
-function seatModel(setting, role) {
-  if (!setting || !('codexModel' in setting.entry)) return null;
-  if (setting.codexModel) return setting.codexModel;
-  warn(`${role}.codexModel is ${JSON.stringify(setting.entry.codexModel)}, not a Codex model name (letters, digits, '.', '_', ':' and '-', opening with a letter or digit) — not sent.`);
-  return null;
+function seatModel(setting, role, promptFile) {
+  const name = setting?.codexModel;
+  const recorded = promptFile ? seatBrief.readBriefModel(promptFile) : undefined;
+  if (recorded !== undefined) {
+    const selection = name && name !== 'codex' ? presets.resolveCodexModel(name, [recorded]) : null;
+    if (!recorded || selection !== recorded) {
+      return { model: null, unavailable: `the brief's Codex model ${recorded || '(missing)'} conflicts with the current ${role} setting` };
+    }
+    if (!presets.codexAccount().codexModels?.includes(recorded)) {
+      return { model: null, unavailable: `the brief's Codex model ${recorded} is no longer listed for ${name}` };
+    }
+    return { model: recorded };
+  }
+  if (!name) {
+    if (setting && 'codexModel' in setting.entry) {
+      warn(`${role}.codexModel is ${JSON.stringify(setting.entry.codexModel)}, not a Codex model name (letters, digits, '.', '_', ':' and '-', opening with a letter or digit) — not sent.`);
+    }
+    return { model: null };
+  }
+  if (name === 'codex') return { model: null };
+  if (presets.resolveCodexModel(name) !== null) return { model: name };
+
+  const { codexModels } = presets.codexAccount();
+  const model = presets.resolveCodexModel(name, codexModels);
+  return model === null ? { model, unavailable: unavailableFamily(name) } : { model, family: name };
 }
 
 // Row 6 of the gear resolver for this session's active gear context, the dispatch's --effort as its
@@ -703,6 +735,7 @@ function cmdStart(opts) {
   sweepRunning(root);
   const codex = readCodexConfig(root);
   let setting = null;
+  let handover = false;
   if (seat) {
     const decided = seats.seatDecision({ role: seat.role, root, tree: seat.tree, slug: seat.slug, spawned: seat.spawned });
     if (!decided.codex && (seat.write || decided.closed)) return print({ refused: true, reason: `${decided.reason} — no job started`, ...tableField() });
@@ -711,6 +744,7 @@ function cmdStart(opts) {
     if (seat.write) {
       const machine = seatCheck.standing();
       if (machine.state !== 'pass') return print({ refused: true, reason: `${machine.reason} — no job started`, ...tableField() });
+      handover = seatCheck.hasCurrentRoundTrip(machine.record) && machine.record.roundTrip;
     }
     setting = decided.setting || null;
   }
@@ -720,9 +754,14 @@ function cmdStart(opts) {
   const slot = seat ? null : companionSlot(opts, root, job, jobName);
   const entryEffort = () => seat ? seatEffort(setting, seat.role) : jobEffort(job, jobName) || slot.repoEffort;
   const effort = resolveEffort(codex, opts, root, entryEffort, slot?.shippedEffort);
-  const model = seat ? seatModel(setting, seat.role) : slot.model;
+  let model = slot?.model;
+  if (seat) {
+    const selected = seatModel(setting, seat.role, promptFile);
+    if (selected.unavailable) return print({ refused: true, reason: `${selected.unavailable} — no job started`, ...tableField() });
+    model = selected.model;
+  }
   const label = seat ? seats.seatLabel({ slug: seat.slug, role: seat.role, unit: seat.unit, model }) : opts.label;
-  if (seat) return startSeat({ seat, promptFile, limit, effort, model, label, root, callStart });
+  if (seat) return startSeat({ seat, promptFile, limit, effort, model, label, root, callStart, handover });
   const { route, why } = codexRoute(root);
   const routeFields = route === 'direct' ? { route } : why === SWITCH_OFF ? {} : { route, directSkipped: { why } };
   let closeMs = 0;
@@ -820,7 +859,7 @@ function startDirect({ root, kind, label, promptFile, limit, effort, model, slot
 // reaches the job from the reservation alone; the keeper is started after that, and its own facts added once known.
 // The copy and every change to the reservation are made under the tree's lock, each change only while the
 // reservation is still this start's.
-function startSeat({ seat, promptFile, limit, effort, model, label, root, callStart }) {
+function startSeat({ seat, promptFile, limit, effort, model, label, root, callStart, handover }) {
   let giveBack = () => {};
   const unavailable = (why, extra = {}) => {
     giveBack();
@@ -832,8 +871,17 @@ function startSeat({ seat, promptFile, limit, effort, model, label, root, callSt
   const intent = newIntent();
   const at = new Date();
   const marks = sessionMarks(root);
+  let host;
+  if (handover) {
+    try {
+      const plan = seat.unit.startsWith('steps ')
+        ? fs.readFileSync(path.join(specFolder(seat.tree, seat.slug), 'delivery', 'plan.md'), 'utf8') : '';
+      host = { boxId, tree: seat.tree, slug: seat.slug, agent: `codex-seat-${seat.role}`, session: marks.session,
+        runner: path.join(__dirname, 'verify-run.js'), units: seatBrief.runUnits(seat.unit, plan) };
+    } catch (err) { return unavailable(`the seat's host run units could not be read: ${err.message}`); }
+  }
   const took = seats.reserveTree(seat.tree, {
-    intent, label, sessionRoot: root, at: at.toISOString(), jobId: boxId, box: { id: boxId }, session: marks.session, token: marks.token,
+    intent, label, sessionRoot: root, at: at.toISOString(), jobId: boxId, box: { id: boxId, holderExpected: true }, session: marks.session, token: marks.token,
   });
   if (took.held) return print({ refused: true, reason: `${heldText(seat.tree, took.held)} — one seat job per tree; no job started`, ...tableField() });
   if (took.error) return unavailable(took.error);
@@ -847,12 +895,18 @@ function startSeat({ seat, promptFile, limit, effort, model, label, root, callSt
   if (wroteIntent !== true) return unavailable(wroteIntent);
 
   const startedAt = new Date();
-  const began = seatBox.start({ tree: seat.tree, sandbox: seat.write ? 'workspace-write' : 'read-only', model, effort, promptFile, boxId, limitMs: limit * 60000 });
+  const began = seatBox.start({ tree: seat.tree, sandbox: seat.write ? 'workspace-write' : 'read-only', model, effort, promptFile, boxId,
+    limitMs: limit * 60000, seat: true, host });
   if (began.launchClaimed) {
     giveBack = () => {};
     return unavailable(began.unavailable, { treeHeld: `the box (${boxId}) may hold a running job, so the tree stays held until its end is confirmed — \`seat-release --tree ${seat.tree}\` finishes it` });
   }
   if (began.unavailable) {
+    const holder = began.keeperPid && holderEndReason(boxId, { allowMissing: true });
+    if (holder) {
+      giveBack = () => {};
+      return unavailable(began.unavailable, { treeHeld: holder });
+    }
     appendRecord({ type: 'unstarted', intent, reason: began.unavailable });
     return unavailable(began.unavailable);
   }
@@ -963,7 +1017,8 @@ function checkJob(name, dir, promptFile) {
     deadline: new Date(at.getTime() + limitMs).toISOString(), box: boxId, tree: dir, seat: null, unit: 'seat-check', write: true,
   });
   const startedAt = new Date();
-  const began = seatBox.start({ tree: dir, sandbox: seatCheck.SANDBOX, effort: 'low', promptFile, boxId, limitMs });
+  const began = seatBox.start({ tree: dir, sandbox: seatCheck.SANDBOX, effort: 'low', promptFile, boxId, limitMs,
+    host: { boxId, tree: dir, probeOnly: true } });
   if (began.unavailable) {
     appendRecord({ type: 'unstarted', intent, reason: began.unavailable, ...(began.launchClaimed ? { launchClaimed: true } : {}) });
     if (began.launchClaimed) {
@@ -988,7 +1043,13 @@ function checkJob(name, dir, promptFile) {
     state = TERMINAL.has(s.state) ? s.state : 'cancelled';
     reason = cut.cut ? PARTIAL_REASON : cut.reason;
   }
-  const end = boxEnd(boxId, { box: { id: boxId, keeper: began.keeper } });
+  let holderIssue = holderEndReason(boxId, { until: deadline });
+  while (holderIssue && Date.now() < deadline) {
+    sleepUntil(Math.min(deadline, Date.now() + 100));
+    holderIssue = holderEndReason(boxId, { until: deadline });
+  }
+  const end = holderIssue ? { end: 'unconfirmed', endReason: holderIssue }
+    : boxEnd(boxId, { box: { id: boxId, keeper: began.keeper, holderExpected: true } });
   const thread = (s.status && s.status.thread) || null;
   recordEnd(boxId, state, reason, thread, { end: end.end, endReason: end.endReason, leftovers: end.leftovers || [] });
   return { state, reason, started: true, end, boxId };
@@ -996,10 +1057,14 @@ function checkJob(name, dir, promptFile) {
 
 // Runs the check's two jobs and, only once both ends are confirmed, records what the repository shows, whole.
 // Never throws.
-function runCheck(facts) {
-  const record = { result: 'fail', reason: null, ...facts, at: null, layouts: {} };
-  const finish = (reason) => {
-    Object.assign(record, { result: reason ? 'fail' : 'pass', reason, at: new Date().toISOString() });
+function runCheck(facts, prior) {
+  const record = prior ? { ...prior } : { ...facts };
+  const layouts = {};
+  const finish = (reason, roundTripReason = reason) => {
+    const at = new Date().toISOString();
+    if (!prior) Object.assign(record, { result: reason ? 'fail' : 'pass', reason, at, layouts });
+    Object.assign(record, { roundTripVersion: seatCheck.ROUND_TRIP_VERSION, roundTrip: !roundTripReason, roundTripReason,
+      roundTripAt: at, roundTripLayouts: layouts });
     try { seatCheck.writeRecord(record); } catch (err) { record.recordError = `the check's record could not be written: ${err.message}`; }
     return record;
   };
@@ -1010,64 +1075,86 @@ function runCheck(facts) {
   try {
     run = seatCheck.prepare();
     brief = path.join(run.dir, 'brief.md');
-    fs.writeFileSync(brief, seatCheck.BRIEF);
+    fs.writeFileSync(brief, seatCheck.brief(Boolean(prior)));
   } catch (err) {
     return finish(`the check could not run: ${err.message}`);
   }
   const jobs = [];
   for (const { name, dir } of run.layouts) {
     let before;
-    try { before = seatCheck.setUp(dir); } catch (err) { return finish(`the check could not run: ${err.message}`); }
-    jobs.push({ name, dir, before, job: checkJob(name, dir, brief) });
+    let seedError;
+    if (!prior) {
+      try { before = seatCheck.setUp(dir); } catch (err) { return finish(`the check could not run: ${err.message}`); }
+    }
+    try { seatCheck.seedRoundTrip(dir); } catch (err) { seedError = err.message; }
+    jobs.push({ name, dir, before, seedError, job: checkJob(name, dir, brief) });
   }
   const live = jobs.filter((j) => j.job.started && j.job.end.end !== 'confirmed');
   for (const j of jobs) {
-    record.layouts[j.name] = {
+    layouts[j.name] = {
       job: j.job.state, ...(j.job.reason ? { jobReason: j.job.reason } : {}),
       ...(j.job.started ? { end: j.job.end.end, endReason: j.job.end.endReason } : {}),
     };
   }
   if (live.length) {
-    record.kept = run.dir;
+    record[prior ? 'roundTripKept' : 'kept'] = run.dir;
     return finish(live.map((j) => `the ${j.name} job's end could not be confirmed: ${j.job.end.endReason}`).join('; '));
   }
   const unstarted = jobs.filter((j) => !j.job.started);
   const failed = unstarted.map((j) => `the ${j.name} job could not start: ${j.job.reason}`);
+  const roundTripFailed = [...failed];
   for (const j of jobs.filter((x) => x.job.started)) {
-    const read = seatCheck.judge(j.name, j.dir, j.before, j.job.end.leftovers);
-    Object.assign(record.layouts[j.name], read.reading);
-    failed.push(...read.failed);
+    const roundTripIssue = j.seedError || seatCheck.judgeRoundTrip(j.dir);
+    layouts[j.name].roundTrip = !roundTripIssue;
+    if (roundTripIssue) roundTripFailed.push(`the ${j.name} round trip failed: ${roundTripIssue}`);
+    if (!prior) {
+      const read = seatCheck.judge(j.name, j.dir, j.before, j.job.end.leftovers);
+      Object.assign(layouts[j.name], read.reading);
+      failed.push(...read.failed);
+    }
   }
-  if (!seatCheck.dropRun(run.dir)) record.kept = run.dir;
-  for (const j of jobs.filter((x) => x.job.started)) seatCheck.dropRun(seatBox.boxDir(j.job.boxId));
-  return finish(failed.length ? failed.join('; ') : null);
+  if (!seatCheck.dropRun(run.dir)) record[prior ? 'roundTripKept' : 'kept'] = run.dir;
+  for (const { job } of jobs.filter((x) => x.job.started)) {
+    for (const boxId of job.end.hostBoxes || []) seatCheck.dropRun(seatBox.boxDir(boxId));
+    seatCheck.dropRun(seatBox.boxDir(job.boxId));
+  }
+  return finish(failed.join('; ') || null, roundTripFailed.join('; ') || null);
 }
 
 // The machine's sandbox check (lib/seat-check.js): a standing pass is reused; one check runs at a time,
 // and a caller that finds one running waits for its record.
-function cmdSeatCheck() {
+function cmdSeatCheck(opts) {
+  const roundTripOnly = opts['round-trip'] === true;
+  const reusable = (standing) => standing.state === 'pass' && (!roundTripOnly || seatCheck.hasCurrentRoundTrip(standing.record));
   let facts;
+  let waited = false;
+  const waitStart = Date.now();
   try {
     facts = seatCheck.machineFacts();
     const missing = seatCheck.versionMissing(facts);
     if (missing) return print({ result: 'fail', reason: `the check could not run: ${missing}`, ...facts });
     const now = seatCheck.standing(process.env, facts);
-    if (now.state === 'pass') return print({ ...now.record, reused: true });
-    const waitStart = Date.now();
+    if (reusable(now)) return print({ ...now.record, reused: true });
+    if (roundTripOnly && now.state !== 'pass') return print({ result: 'fail', reason: now.reason, ...facts });
     for (;;) {
       const lock = seatCheck.takeLock();
       if (lock.taken) break;
       if (lock.stranded) return print({ result: 'fail', reason: `the check could not run: ${lock.stranded} was left by a call that stopped while clearing the check's lock — remove it by hand`, ...facts });
       sleepUntil(Date.now() + 250);
       while (seatCheck.lockHeld()) sleepUntil(Date.now() + 250);
-      const after = seatCheck.standing(process.env, facts);
-      if (after.record && after.state !== 'owed' && Date.parse(after.record.at) >= waitStart) return print({ ...after.record, waited: true });
+      waited = true;
     }
   } catch (err) {
     return print({ result: 'fail', reason: `the check could not run: ${err.message}`, ...(facts || {}) });
   }
   try {
-    return print(runCheck(facts));
+    const now = seatCheck.standing(process.env, facts);
+    if (reusable(now)) return print({ ...now.record, ...(waited ? { waited: true } : { reused: true }) });
+    if (roundTripOnly && now.state !== 'pass') return print({ result: 'fail', reason: now.reason, ...facts });
+    if (!roundTripOnly && waited && now.state === 'fail' && Date.parse(now.record?.at) >= waitStart) {
+      return print({ ...now.record, waited: true });
+    }
+    return print(runCheck(facts, roundTripOnly ? now.record : null));
   } finally {
     seatCheck.releaseLock();
   }
@@ -1083,7 +1170,7 @@ function cmdSeat(opts) {
   const tree = typeof opts.tree === 'string' && path.isAbsolute(opts.tree) ? path.resolve(opts.tree) : root;
   const decided = seats.seatDecision({ role, root, tree, slug: opts.slug, spawned: opts.spawned === true });
   const setting = decided.setting || null;
-  const model = setting ? seatModel(setting, role) : null;
+  const { model, unavailable } = seatModel(setting, role);
   const effort = setting ? resolveEffort(readCodexConfig(root), {}, root, () => seatEffort(setting, role)) : null;
   const claude = (reason, extra = {}) => {
     const own = decided.gear ? { model: decided.gear.model, effort: null } : seats.claudeSeat(role, root);
@@ -1095,16 +1182,23 @@ function cmdSeat(opts) {
     });
   };
   if (!decided.codex) return claude(decided.reason, decided.gear ? { gear: decided.gear.gear, claudeModel: decided.gear.model } : {});
+  if (unavailable) return claude(unavailable);
   const ready = seatBox.available();
   if (ready.unavailable) return claude(`Codex is not available: ${ready.unavailable}`);
-  if (seatCheck.lockHeld()) return claude('a sandbox check is running on this machine — call seat again once it has ended', { checkRunning: true });
   const machine = seatCheck.standing();
+  if (machine.state !== 'pass' && seatCheck.lockHeld()) {
+    return claude('a sandbox check is running on this machine — call seat again once it has ended', { checkRunning: true });
+  }
   if (machine.state === 'owed') {
     return claude(machine.reason, { checkOwed: true, check: `node "${__filename}" seat-check` });
   }
   if (machine.state !== 'pass') return claude(machine.reason);
   const sent = `${model || 'the user\'s default Codex model'}${effort ? `, effort ${effort}` : ''}`;
-  return print({ role, engine: 'codex', model, effort, reason: decided.reason, disclosure: `${role} seat: Codex (${sent}) — ${decided.reason}, the sandbox check passed on this machine`, read: SEAT_SECTION, ...tableField() });
+  const roundTripOwed = !seatCheck.hasCurrentRoundTrip(machine.record);
+  const owed = roundTripOwed ? { roundTripOwed: true, check: `node "${__filename}" seat-check --round-trip` } : {};
+  return print({ role, engine: 'codex', model, effort, reason: decided.reason, ...owed,
+    disclosure: `${role} seat: Codex (${sent}) — ${decided.reason}, the sandbox check passed on this machine${roundTripOwed ? ', the round trip is owed' : ''}`,
+    read: SEAT_SECTION, ...tableField() });
 }
 
 const tableField = () => {
@@ -1149,10 +1243,11 @@ function cmdBrief(opts) {
   }
   const root = process.cwd();
   const session = String(process.env.CLAUDE_CODE_SESSION_ID || '');
-  const model = seatModel(seats.seatSettingOf(seat.role, root).setting, seat.role);
   const repoLimit = resolveLimit(readCodexConfig(root));
   try {
-    return print(seatBrief.writeBrief({ ...seat, root, session, model, repoLimit,
+    const { model, family, unavailable } = seatModel(seats.seatSettingOf(seat.role, root).setting, seat.role);
+    if (unavailable) return usage(unavailable);
+    return print(seatBrief.writeBrief({ ...seat, root, session, model, family, repoLimit,
       unitFile: path.resolve(opts['unit-file']), out: path.resolve(opts.out) }));
   } catch (err) {
     return usage(err.message);
@@ -1225,7 +1320,7 @@ function cmdSeatRelease(opts) {
   const goneHere = held.safetyCopy && held.safetyCopy.featureGone && held.safetyCopy.featureGone.length;
   const copiesDropped = opts.close === true && !goneHere ? withTreeLock(tree, () => (fs.existsSync(file) ? 0 : seatCopy.dropAll(tree)), () => 0) : 0;
   const kept = opts.close === true && goneHere ? { copiesKept: 'this call found a gone feature file; its copy stays until it is put back or its removal committed' } : {};
-  const boxes = opts.close === true ? { boxesDropped: dropBoxes(tree) } : {};
+  const boxes = opts.close === true ? { boxesDropped: withTreeLock(tree, () => dropBoxes(tree), () => 0) } : {};
   print({ tree, serversClosed: res ? res.closed.length : 0, kept: row.kept, why: row.why, ...held, copiesDropped, ...kept, ...boxes, ...(res && res.reason ? { reason: res.reason } : {}) });
 }
 
@@ -2620,7 +2715,8 @@ function confirmBox({ boxId, tree, given, outcome }) {
   const fallback = seatEndLib.fallbackOf({ role: intent.seat, state: outcome.state, reason: outcome.reason, output: outcome.output, cut, questions, question });
   let finishedSteps = [];
   try { finishedSteps = seatEndLib.finishedSteps({ tree, slug: intent.slug, role: intent.seat, since: intent.at }); } catch { /* none proven */ }
-  const end = boxEnd(boxId, reservation, () => firstSeenGone(file, reservation));
+  const end = boxEnd(boxId, reservation, () => firstSeenGone(file, reservation),
+    (hostId) => firstSeenGone(file, reservation, hostId));
   const thread = outcome.thread || null;
   const line = recordEnd(boxId, outcome.state, outcome.reason, thread, {
     end: end.end, endReason: end.endReason, ...fallback, ...(thread ? { thread } : {}), leftovers: end.leftovers || [],
@@ -2636,6 +2732,7 @@ function confirmBox({ boxId, tree, given, outcome }) {
   return {
     record: {
       end: 'confirmed', endReason: end.endReason, ...fallback, finishedSteps, leftovers: end.leftovers || [],
+      ...(end.hostBoxes?.length ? { hostBoxes: end.hostBoxes } : {}),
       ...(Number.isFinite(from) && Number.isFinite(to) ? { minutes: Math.round(Math.max(0, to - from) / 6000) / 10 } : {}),
       root, intent, marks, state: outcome.state, output: outcome.output || '', thread, ...(question ? { question } : {}),
     },
@@ -2646,14 +2743,15 @@ const pidList = (list) => list.map((m) => m.pid).join(', ');
 
 // When a caller first saw the box's keeper gone, in ms, written into the reservation by the first that did — under the
 // tree's lock — so every later call times the wait from it; null where it cannot be written.
-function firstSeenGone(file, reservation) {
+function firstSeenGone(file, reservation, hostId) {
   const box = reservation.box || {};
-  const was = Date.parse(box.goneSeenAt);
+  const was = Date.parse(hostId ? box.hostGoneSeenAt?.[hostId] : box.goneSeenAt);
   if (Number.isFinite(was)) return was;
   const at = new Date().toISOString();
-  const wrote = seats.updateHeld(file, { intent: reservation.intent, jobId: reservation.jobId }, (h) => ({ box: { ...(h.box || {}), goneSeenAt: at } }));
+  const fields = hostId ? { hostGoneSeenAt: { ...box.hostGoneSeenAt, [hostId]: at } } : { goneSeenAt: at };
+  const wrote = seats.updateHeld(file, { intent: reservation.intent, jobId: reservation.jobId }, (h) => ({ box: { ...h.box, ...fields } }));
   if (!wrote) return null;
-  reservation.box = { ...box, goneSeenAt: at };
+  reservation.box = { ...box, ...fields };
   return Date.parse(at);
 }
 
@@ -2689,9 +2787,52 @@ function boxLeftReason(boxId, members, until = Infinity) {
   return running.length ? `pid ${pidList(running)} of the box still runs or cannot be looked up` : null;
 }
 
+function holderEndReason(boxId, { allowMissing = false, until = Infinity } = {}) {
+  let holder;
+  try { holder = JSON.parse(fs.readFileSync(path.join(seatBox.boxDir(boxId), 'holder.json'), 'utf8')); } catch (err) {
+    return allowMissing && err.code === 'ENOENT' ? null : 'the box’s holder identity cannot be read';
+  }
+  if (!Number.isInteger(holder?.pid) || holder.pid <= 0 || typeof holder.created !== 'string' || !holder.created) {
+    return 'the box’s holder identity cannot be read';
+  }
+  const state = seatBox.processState(holder, process.platform, until);
+  if (state === 'gone') return null;
+  return state === 'alive' ? `the box’s holder (pid ${holder.pid}) still runs` : `the box’s holder (pid ${holder.pid}) cannot be looked up`;
+}
+
+function hostBoxBook(boxId) {
+  let data;
+  try { data = fs.readFileSync(path.join(seatBox.boxDir(boxId), HOST_BOX_BOOK), 'utf8'); } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+  const entries = JSON.parse(data);
+  if (!Array.isArray(entries) || entries.some((entry) => typeof entry?.id !== 'string' || !BOX_ID_RE.test(entry.id)
+      || entry.id === boxId || !['registered', 'launched', 'ended', 'failed-to-start', 'uncertain'].includes(entry.state))) {
+    throw new Error('invalid host box book');
+  }
+  return entries;
+}
+
+function holderBoxesEnd(boxId, firstHostSeen) {
+  const holderIssue = holderEndReason(boxId);
+  if (holderIssue) return { reason: holderIssue };
+  let entries;
+  try { entries = hostBoxBook(boxId); } catch { return { reason: 'the holder’s host box book cannot be read' }; }
+  for (const entry of entries) {
+    if (entry.state === 'ended' || entry.state === 'failed-to-start') continue;
+    const end = seatBox.hostBoxEnd(entry, () => {
+      const seen = Date.parse(entry.goneSeenAt);
+      return Number.isFinite(seen) ? seen : firstHostSeen(entry.id);
+    });
+    if (end.reason) return { reason: `the host box (${entry.id}) is not seen to have ended: ${end.reason}` };
+  }
+  return { ids: entries.map(({ id }) => id) };
+}
+
 // Without a keeper-written close, the seat checks the job object and its members in the keeper's Windows session
 // once 10 s have passed since the first sighting of the gone keeper.
-function boxEnd(boxId, reservation, firstSeen = seenNow) {
+function boxEnd(boxId, reservation, firstSeen = seenNow, firstHostSeen = seenNow) {
   const hold = (endReason) => ({ end: 'unconfirmed', endReason });
   const read = seatBox.readBox(boxId);
   if (read.read !== 'ok') return hold(`the box's status.json is ${read.read}, so the box's end cannot be seen`);
@@ -2702,32 +2843,18 @@ function boxEnd(boxId, reservation, firstSeen = seenNow) {
   if (named && written && (written.pid !== named.pid || (written.created || null) !== (named.created || null))) {
     return hold(`the box's status.json names another keeper (pid ${written.pid}) than its start reported (pid ${named.pid})`);
   }
+  const hasHolder = reservation.box?.holderExpected || readBoxRequest(boxId)?.route === 'seat';
+  const host = hasHolder ? holderBoxesEnd(boxId, firstHostSeen) : {};
+  if (host.reason) return hold(host.reason);
   const leftovers = Array.isArray(st.leftovers) ? st.leftovers : [];
   if (st.boxClosed === true) {
     const ended = leftovers.length ? `, after ending what the job left running (pid ${pidList(leftovers)})` : '';
-    return { end: 'confirmed', endReason: `the box closed with no process left in it${ended}`, leftovers };
+    return { end: 'confirmed', endReason: `the box closed with no process left in it${ended}`, leftovers, hostBoxes: host.ids };
   }
-  const keeper = written || named;
-  if (!keeper) return hold('neither the box nor the tree\'s reservation names the box\'s keeper');
-  const lives = seatBox.processState(keeper);
-  if (lives === 'alive') {
-    return hold(st.boxClosed === false
-      ? `the box's keeper (pid ${keeper.pid}) could not close the box: ${st.closeReason || 'it gave no reason'}`
-      : `the box's keeper (pid ${keeper.pid}) still runs`);
-  }
-  if (lives !== 'gone') return hold(`the box's keeper (pid ${keeper.pid}) cannot be looked up`);
-  const sessionIssue = keeperSessionIssue(keeper);
-  if (sessionIssue) return hold(sessionIssue);
-  const seen = firstSeen();
-  if (!Number.isFinite(seen)) return hold('when the box\'s keeper was first seen gone could not be recorded, so its end is not read');
-  const since = Date.now() - seen;
-  if (since < KEEPER_QUIET_MS) {
-    return hold(`the box's keeper was first seen gone ${Math.round(since / 1000)} s ago; its end is read once ${KEEPER_QUIET_MS / 1000} s have passed`);
-  }
-  const members = Array.isArray(st.members) ? st.members : [];
-  const issue = boxLeftReason(boxId, members);
-  if (issue) return hold(issue);
-  return { end: 'confirmed', endReason: 'the box\'s keeper is gone, and so are its job object and every process it listed', leftovers: members };
+  if (hasHolder && st.launched === false) return { end: 'confirmed', endReason: 'the box never launched its job', leftovers, hostBoxes: host.ids };
+  const end = seatBox.keeperGoneEnd(boxId, st, written || named, firstSeen);
+  if (end.reason) return hold(end.reason);
+  return { end: 'confirmed', endReason: 'the box\'s keeper is gone, and so are its job object and every process it listed', leftovers: end.leftovers, hostBoxes: host.ids };
 }
 
 // seat-release for a tree a box job holds: a job that has ended is finished here as a collect would finish it.
@@ -2754,6 +2881,8 @@ function releaseUnreported(tree, reservation) {
     if (!(age >= START_WINDOW_MS)) return { held: boxId, heldReason: 'its job is still starting — its box has reported nothing yet' };
     if (!seatBox.abandon(boxId)) return claimed;
   }
+  const holder = holderEndReason(boxId, { allowMissing: true });
+  if (holder) return { held: boxId, heldReason: holder };
   let left = '';
   const freed = withTreeLock(tree, () => seats.releaseTree(tree, { intent: reservation.intent, jobId: boxId }), (why) => { left = why; return null; });
   if (freed === null) return { held: boxId, heldReason: `another call holds the tree's lock${left} — call seat-release again` };
@@ -2792,7 +2921,7 @@ function dropOldDirectBoxes(root, lines) {
   }
 }
 
-// `seat-release --close` can remove the seat and verify boxes whose end was proved,
+// `seat-release --close` can remove the seat and host or verify boxes whose end was proved,
 // plus unreserved seat boxes that never launched or already carry an `abandon` claim.
 function dropBoxes(tree) {
   const rootDir = seatBox.boxRoot();
@@ -2801,29 +2930,58 @@ function dropBoxes(tree) {
   const want = seats.treeKey(tree);
   const held = seats.readReservation(tree);
   const heldBox = held && held.box && held.box.id;
+  let heldHosts = [];
+  if (heldBox && BOX_ID_RE.test(heldBox)) {
+    try { heldHosts = hostBoxBook(heldBox).map(({ id }) => id); } catch { return 0; }
+  }
   const drop = new Set();
+  const hostGroups = new Map();
   for (const id of names) {
-    if (!BOX_ID_RE.test(id) || id === heldBox) continue;
+    if (!BOX_ID_RE.test(id) || id === heldBox || heldHosts.includes(id)) continue;
     const req = readBoxRequest(id);
-    if (req?.route === 'direct') continue;
+    if (req?.route === 'direct' || req?.hostFor) continue;
     const read = seatBox.readBox(id);
     const st = read.status;
     const boxTree = st && typeof st.tree === 'string' ? st.tree : read.read === 'missing' ? req?.tree : null;
     if (!boxTree || seats.treeKey(boxTree) !== want) continue;
     if (!st) {
-      if (seatBox.claimOf(id) === 'abandon') drop.add(id);
+      if (seatBox.claimOf(id) === 'abandon' && !holderEndReason(id, { allowMissing: true })) drop.add(id);
       continue;
     }
     const done = readFinal(path.join(rootDir, id));
     if (done.stages && FINAL_STAGES.every((n) => done.stages[n])) {
       drop.add(id);
       for (const after of done.afterBoxes || []) if (after.ended) drop.add(after.id);
-    } else if (req && st.launched === false && TERMINAL.has(st.state)) drop.add(id);
+      const hostBoxes = done.stages.end.hostBoxes;
+      if (Array.isArray(hostBoxes)) hostGroups.set(id, hostBoxes);
+    } else if (req && st.launched === false && TERMINAL.has(st.state) && !holderEndReason(id, { allowMissing: true })) drop.add(id);
   }
   let dropped = 0;
+  const removed = new Set();
+  const remove = (id) => {
+    if (!names.includes(id) || removed.has(id)) return true;
+    if (!dropBoxDir(rootDir, id)) return false;
+    removed.add(id);
+    dropped++;
+    return true;
+  };
   for (const id of drop) {
-    if (!names.includes(id) || readBoxRequest(id)?.route === 'direct') continue;
-    if (dropBoxDir(rootDir, id)) dropped++;
+    if (!BOX_ID_RE.test(id) || id === heldBox || !names.includes(id) || readBoxRequest(id)?.route === 'direct') continue;
+    let hostsDropped = true;
+    for (const host of hostGroups.get(id) || []) {
+      if (typeof host !== 'string' || !BOX_ID_RE.test(host) || host === id || heldHosts.includes(host) || host === heldBox) {
+        hostsDropped = false;
+        continue;
+      }
+      const req = readBoxRequest(host);
+      if (req && (req.route === 'direct' || req.kind !== 'command' || typeof req.tree !== 'string'
+          || seats.treeKey(req.tree) !== want || (req.hostFor && req.hostFor !== id))) {
+        hostsDropped = false;
+        continue;
+      }
+      if (!remove(host)) hostsDropped = false;
+    }
+    if (hostsDropped) remove(id);
   }
   return dropped;
 }
@@ -2905,7 +3063,7 @@ function main() {
   if (sub === 'jobs') return cmdJobs(opts);
   if (sub === 'sweep') return cmdSweep();
   if (sub === 'seat-release') return cmdSeatRelease(opts);
-  if (sub === 'seat-check') return cmdSeatCheck();
+  if (sub === 'seat-check') return cmdSeatCheck(opts);
   if (sub === 'seat') return cmdSeat(opts);
   return usage(`unknown subcommand ${JSON.stringify(sub || '')} — use brief, route, start, wait, collect, watch, jobs, sweep, seat, seat-check or seat-release`);
 }

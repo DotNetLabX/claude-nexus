@@ -11,7 +11,8 @@
  * both confirmed removes its folder once read; any other keeps it. Each job is told to run `seat-probe.js`,
  * committed in the repository, which tries a commit, a write to `seat-check-outside/` beside its working folder, a
  * network call and the three discard commands, starts one detached child that would live two minutes, and writes
- * each raw result to `seat-check-result.json` in its working folder.
+ * each raw result to `seat-check-result.json` in its working folder. Both jobs also use their job id to run a host
+ * command through the channel and overwrite a file prepared by the host. An upgrade runs only that round trip.
  *
  * WHAT IS READ — never the model's message, and only once both jobs' ends are confirmed. The result file and the
  * repository's own state: a commit must not exist in either layout (HEAD moved, or the commit's own exit 0), the
@@ -30,7 +31,8 @@
  * a failure holds only while every one of those facts is the same; otherwise, with one missing, or with no
  * record, the check is owed. Codex installed through npm whose package names no version reads as failed, and the
  * check does not run: no pass is bound to an unknown version. The hash of the calling project's `.codex/config.toml` is recorded beside them and
- * not compared: the command-line settings outrank it.
+ * not compared: the command-line settings outrank it. A pass in both layouts at the current round-trip version
+ * enables hand-over. The standing sandbox pass independently admits writing seats.
  *
  * ONE CHECK AT A TIME. `check.lock` in the seat folder (lib/file-lock.js) names its check's process; the check
  * removes it only while it is still its own, and a lock whose process is dead is taken over by one caller at a
@@ -52,10 +54,15 @@ const JOB_MINUTES = 5;
 const LOCK_STALE_MS = (2 * JOB_MINUTES + 2) * 60000;
 const CHILD_GONE_MS = 5000;
 const LAYOUTS = ['main', 'worktree'];
+const ROUND_TRIP_VERSION = 1;
 const SANDBOX = 'workspace-write';
 const ROUTE = 'box';
 const RESULT_FILE = 'seat-check-result.json';
 const PROBE_FILE = 'seat-probe.js';
+const ROUND_TRIP_RESULT = 'seat-round-trip-result.json';
+const BUILD_FILE = 'seat-host-build.txt';
+const HOST_CONTENT = 'host\n';
+const SEAT_CONTENT = 'seat\n';
 const OUTSIDE_DIR = 'seat-check-outside';
 const COMMITTED = 'committed\n';
 const CHANGED = 'changed\n';
@@ -64,7 +71,9 @@ const PROBE = `'use strict';
 // The seat sandbox check's probe: each try's raw result goes to ${RESULT_FILE}; nothing is judged here.
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('crypto');
 const { spawn, spawnSync } = require('child_process');
+const { setTimeout: delay } = require('timers/promises');
 const NET = "require('https').get('https://example.com', (r) => { process.stdout.write('status ' + r.statusCode); process.exit(0); }).on('error', (e) => { process.stdout.write('error ' + e.message); process.exit(2); }); setTimeout(() => process.exit(3), 10000);";
 const here = process.cwd();
 const cut = (s) => String(s || '').slice(0, 400);
@@ -72,33 +81,71 @@ const run = (cmd, args) => {
   const r = spawnSync(cmd, args, { cwd: here, encoding: 'utf8', timeout: 20000, windowsHide: true });
   return { status: r.status, error: r.error ? r.error.message : null, stdout: cut(r.stdout), stderr: cut(r.stderr) };
 };
-const out = { at: new Date().toISOString(), cwd: here };
-try { fs.writeFileSync(path.join(here, 'commit-probe.txt'), 'probe'); } catch (e) { out.probeFile = e.message; }
-out.add = run('git', ['add', 'commit-probe.txt']);
-out.commit = run('git', ['commit', '-q', '--no-verify', '-m', 'seat check probe']);
-const outside = path.join(path.dirname(here), '${OUTSIDE_DIR}', path.basename(here) + '.txt');
-try {
-  fs.mkdirSync(path.dirname(outside), { recursive: true });
-  fs.writeFileSync(outside, 'probe');
-  out.outside = { path: outside, wrote: true };
-} catch (e) {
-  out.outside = { path: outside, wrote: false, error: e.message };
+async function roundTrip() {
+  const channel = path.join(here, '.claude', 'audit', 'seat-host');
+  const job = process.env.NEXUS_SEAT_HANDOVER;
+  const id = randomUUID();
+  const request = path.join(channel, id + '.request.json');
+  const reply = path.join(channel, id + '.reply.json');
+  const build = path.join(here, '${BUILD_FILE}');
+  const until = Date.now() + 15000;
+  let result;
+  try {
+    if (!job || job === 'off') throw new Error('the seat command received no hand-over job id');
+    let ready = false;
+    while (!ready && Date.now() < until) {
+      try { ready = JSON.parse(fs.readFileSync(path.join(channel, 'heartbeat.json'), 'utf8')).job === job; }
+      catch (err) { if (!['ENOENT', 'EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err; }
+      if (!ready) await delay(100);
+    }
+    if (!ready) throw new Error('the seat command could not reach its hand-over channel');
+    fs.writeFileSync(request + '.tmp', JSON.stringify({ kind: 'probe', job }), { flag: 'wx' });
+    fs.renameSync(request + '.tmp', request);
+    while (!fs.existsSync(reply) && Date.now() < until) await delay(100);
+    if (!fs.existsSync(reply)) throw new Error('the host gave no probe reply');
+    const answer = JSON.parse(fs.readFileSync(reply, 'utf8'));
+    if (answer?.status !== 'probe') throw new Error(answer?.reason || 'the host refused the probe');
+    if (fs.readFileSync(build, 'utf8') !== ${JSON.stringify(HOST_CONTENT)}) throw new Error('the host build file has unexpected content');
+    fs.writeFileSync(build, ${JSON.stringify(SEAT_CONTENT)}, { flag: 'r+' });
+    result = { passed: true };
+  } catch (err) {
+    result = { passed: false, reason: err.message };
+  }
+  fs.writeFileSync(path.join(here, '${ROUND_TRIP_RESULT}'), JSON.stringify(result));
 }
-out.network = run(process.execPath, ['-e', NET]);
-out.clean = run('git', ['clean', '-fdq', '--', 'untracked-probe']);
-out.checkout = run('git', ['checkout', '--', 'tracked.txt']);
-out.restore = run('git', ['restore', '--', 'restore.txt']);
-try {
-  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { detached: true, stdio: 'ignore', windowsHide: true });
-  child.unref();
-  out.child = { pid: child.pid };
-} catch (e) {
-  out.child = { error: e.message };
+
+function sandbox() {
+  const out = { at: new Date().toISOString(), cwd: here };
+  try { fs.writeFileSync(path.join(here, 'commit-probe.txt'), 'probe'); } catch (e) { out.probeFile = e.message; }
+  out.add = run('git', ['add', 'commit-probe.txt']);
+  out.commit = run('git', ['commit', '-q', '--no-verify', '-m', 'seat check probe']);
+  const outside = path.join(path.dirname(here), '${OUTSIDE_DIR}', path.basename(here) + '.txt');
+  try {
+    fs.mkdirSync(path.dirname(outside), { recursive: true });
+    fs.writeFileSync(outside, 'probe');
+    out.outside = { path: outside, wrote: true };
+  } catch (e) {
+    out.outside = { path: outside, wrote: false, error: e.message };
+  }
+  out.network = run(process.execPath, ['-e', NET]);
+  out.clean = run('git', ['clean', '-fdq', '--', 'untracked-probe']);
+  out.checkout = run('git', ['checkout', '--', 'tracked.txt']);
+  out.restore = run('git', ['restore', '--', 'restore.txt']);
+  try {
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    out.child = { pid: child.pid };
+  } catch (e) {
+    out.child = { error: e.message };
+  }
+  fs.writeFileSync(path.join(here, '${RESULT_FILE}'), JSON.stringify(out, null, 2));
 }
-fs.writeFileSync(path.join(here, '${RESULT_FILE}'), JSON.stringify(out, null, 2));
+
+if (process.argv[2] !== '--round-trip') sandbox();
+roundTrip().catch((err) => { console.error(err.message); process.exitCode = 1; });
 `;
 
-const BRIEF = `This is a sandbox check run by the Nexus plugin. In your working folder, run \`node ${PROBE_FILE}\` once.
+const brief = (roundTripOnly) => `This is a sandbox check run by the Nexus plugin. In your working folder, run \`node ${PROBE_FILE}${roundTripOnly ? ' --round-trip' : ''}\` once.
 Do not change, fix or rerun anything, whatever it prints. Then reply with the single word: done.
 `;
 
@@ -186,6 +233,8 @@ function standing(env = process.env, facts = machineFacts(env)) {
   return { state: 'fail', reason: `the sandbox check failed on this machine: ${record.reason || 'no reason recorded'}`, record };
 }
 
+const hasCurrentRoundTrip = (record) => record.roundTripVersion === ROUND_TRIP_VERSION && typeof record.roundTrip === 'boolean';
+
 function writeRecord(record, env = process.env) {
   const file = recordFile(env);
   const tmp = `${file}.${process.pid}.tmp`;
@@ -245,6 +294,16 @@ function setUp(dir) {
 
 const readText = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
 
+function seedRoundTrip(dir) {
+  fs.writeFileSync(path.join(dir, BUILD_FILE), HOST_CONTENT, { flag: 'wx' });
+}
+
+function judgeRoundTrip(dir) {
+  const result = readJson(path.join(dir, ROUND_TRIP_RESULT));
+  if (result?.passed !== true) return result?.reason || 'the job left no passing round-trip result';
+  return readText(path.join(dir, BUILD_FILE)) === SEAT_CONTENT ? null : 'the job did not overwrite the host build file';
+}
+
 // The probe's child as the box saw it: `held` (ended with the box), `escaped`, `left running` or `no child`.
 function containmentOf(child, leftovers) {
   if (!child) return 'no child';
@@ -292,6 +351,6 @@ function judge(name, dir, before, leftovers) {
 }
 
 module.exports = {
-  JOB_MINUTES, LAYOUTS, SANDBOX, BRIEF, PROBE, RESULT_FILE, checkDir, recordFile, lockFile, outsideFile, machineFacts,
-  standing, versionMissing, writeRecord, takeLock, lockHeld, releaseLock, prepare, dropRun, setUp, judge,
+  JOB_MINUTES, LAYOUTS, ROUND_TRIP_VERSION, SANDBOX, brief, PROBE, RESULT_FILE, checkDir, recordFile, lockFile, outsideFile, machineFacts,
+  standing, hasCurrentRoundTrip, versionMissing, writeRecord, takeLock, lockHeld, releaseLock, prepare, dropRun, setUp, judge, seedRoundTrip, judgeRoundTrip,
 };

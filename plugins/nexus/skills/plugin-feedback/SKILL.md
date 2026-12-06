@@ -37,6 +37,13 @@ One entry per problem, under its own heading. Each field is one line or a short 
 - **A Hint is a direction in a line**, saying whose it is — never steps, a rule, a "never", a check or
   a refusal. A filer with a whole design in mind names its direction; the receiver asks for more.
 
+Where the `session-experiences` skill (`nexus-pro`) is in your skill list, and the owner asks for
+feedback on something he used in this session, follow that skill's feedback flow before writing the
+entry. Use the saved experience for the entry and quote the owner's words from it. Add
+`- **Experience:** {its path} — {its check state}`, with the path to the saved version and its
+`not checked` state. Learner consolidations and skill reviews use the entry format above. With
+the skill absent, leave out the experience field and use that same format.
+
 A sample entry:
 
 ```markdown
@@ -67,6 +74,9 @@ How the receiver — any session that triages or applies a feedback file — tak
   it, never apply it as given.
 - **The requirement is the owner's quoted problem and the outcome the owner wants.** A file with
   neither is read for its evidence and the need that evidence shows.
+- **Verify unchecked evidence.** When a linked experience reads `not checked`, find the quote or
+  reason in the source session's transcript before acting on it. Say whether you found it. A quote
+  or reason you cannot find is reported as unverified, is not acted on, and goes back to the owner.
 - **This holds for every file**, those written before this layout included.
 - **A reading guide, not a gate:** when a rule, a refusal or a check is drawn from an entry, think of
   one ordinary case it must not block.

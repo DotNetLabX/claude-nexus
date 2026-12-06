@@ -25,6 +25,10 @@
  * On the node runner a step run also runs the tests the repo declares for its `--changed` files (`stepTests` in
  * .claude/verify.json, lib/prose-tests.js), at either attempt, `--files` or none: printed, recorded in
  * `step_tests_added` and hashed in `changed_hashes`, while `files` stays the files the call named.
+ * The host's internal `--host-record` and `--no-handover` step form checks those selections again,
+ * including the added tests, and writes its record into the checked channel path for the holder.
+ * A recognized engine refusal is recorded before the runner requests the host.
+ * The runner appends a usable host result only while its own refusal is the step's newest record.
  * A run timed from its runner's own reports names its failed tests from every one of them (`readRunResults`),
  * step run or not; a step run whose report shows no test executed (`timingEntries`) is `verdict: "fail"`, `reason: "no test ran"` —
  * a selection that matched nothing is never a green.
@@ -207,6 +211,10 @@
  * whole tree is ended
  * at the limit, on output overflow, and when this runner is itself interrupted — then the tree of every
  * command running at that moment, both legs of a split unit included, before its turn is released.
+ * At a command deadline, ending the tree and draining its pipes gets up to 15 s after execution stops.
+ *
+ * A CODEX SEAT STEP RECOGNISES A CONTAINER-ENGINE REFUSAL from each failed command's own output,
+ * after the call has ended. A cut whose tree could not be confirmed ended makes the call ineligible.
  *
  * THE RUN KEEPS ITS CALLER'S PRIORITY. A suite lowered below normal on a busy machine fails its
  * timing-dependent tests; a suite that must leave room for other work caps its own parallelism in
@@ -282,6 +290,9 @@ const { markTouched } = require('./lib/run-verdict');
 const { readTestEvents } = require('./lib/test-events');
 const { HEAVY_RUN_ENV, holdMarker, chainState, othersLive, waitableRuns, busyWatch } = require('./lib/heavy-runs');
 const { stepTestsFor } = require('./lib/prose-tests');
+const { ENGINE_REFUSAL, isEngineRefusal } = require('./lib/engine-refusal');
+const seatHost = require('./lib/seat-host');
+const fileLock = require('./lib/file-lock');
 const { keepGoing, extraWords, WINDOW_MS, WINDOWS } = require('./lib/keep-going');
 const { mainCheckout } = require('./usage-level');
 
@@ -297,7 +308,7 @@ const DEFAULT_TIMEOUT_MS = 1800000;
 // declared or default limit, never below the floor and never above the limit itself.
 const FAST_TIMEOUT_MS = 90000;
 // A developer's step run, by attempt: fixed, from no setting, shared by every command in the call.
-const STEP_RUN_MS = { 1: 120000, 2: 60000 };
+const { STEP_RUN_MS } = seatHost;
 const STEP_CEILING_MS = 110000;
 const LIGHT_FLOOR_MS = 15000;
 // The per-test stops (`testStop.fastSeconds`, `testStop.slowSeconds`) and the line over which a test the
@@ -320,6 +331,7 @@ const SUMMARY_MESSAGE_CHARS = 200;
 // A process outside the ended tree can still hold the output pipes open; past this the runner closes
 // them itself rather than wait on it.
 const PIPE_GRACE_MS = 2000;
+const TREE_KILL_MS = 15000 - PIPE_GRACE_MS;
 const USUAL_WINDOW = 10;
 const USUAL_MIN_RUNS = 5;
 const SLOW_RATIO = 1.5;
@@ -339,15 +351,18 @@ function startOptions(platform, cwd) {
 }
 
 function runHidden(file, args) {
-  return spawnSync(file, args, { stdio: 'ignore', windowsHide: true });
+  return spawnSync(file, args, { stdio: 'ignore', windowsHide: true, timeout: TREE_KILL_MS, killSignal: 'SIGKILL' });
 }
+
+const taskkillArgs = (pid) => ['/PID', String(pid), '/T', '/F'];
 
 // taskkill runs with no shell: Git Bash rewrites `/PID`. A failed taskkill is never read as ended: a
 // shell already gone says nothing of what it started, which taskkill can no longer find from it. A
 // process group, by contrast, exists while any member does, so ESRCH on it means nothing is left.
 function endTree(platform, pid, { run = runHidden, signal = (target, sig) => process.kill(target, sig) } = {}) {
+  if (!pid) return false;
   if (platform === 'win32') {
-    const res = run('taskkill', ['/PID', String(pid), '/T', '/F']);
+    const res = run('taskkill', taskkillArgs(pid));
     return Boolean(res && !res.error && res.status === 0);
   }
   try {
@@ -356,6 +371,26 @@ function endTree(platform, pid, { run = runHidden, signal = (target, sig) => pro
   } catch (err) {
     return Boolean(err && err.code === 'ESRCH');
   }
+}
+
+// A leg waiting for taskkill must leave the other legs free to cut at their own deadline. [verify-run BR-21]
+async function stopTree(platform, pid) {
+  if (!pid) return false;
+  if (platform !== 'win32') return endTree(platform, pid);
+  return new Promise((resolve) => {
+    const killer = spawn('taskkill', taskkillArgs(pid), { stdio: 'ignore', windowsHide: true });
+    const timer = setTimeout(() => {
+      resolve(false);
+      killer.kill('SIGKILL');
+      killer.unref();
+    }, TREE_KILL_MS);
+    const done = (ended) => {
+      clearTimeout(timer);
+      resolve(ended);
+    };
+    killer.once('error', () => done(false));
+    killer.once('exit', (status) => done(status === 0));
+  });
 }
 
 // Every command running now: the two legs of a split unit run at the same time.
@@ -383,7 +418,7 @@ function endRunningOnSignal(sig, code) {
 // `cmd` is a shell string, or `{shell}` / `{file, args}` with an `env` laid over this process's; a `{shell}`
 // with a `direct` form runs that form with no shell, its own `env` laid over that. `limit` is a number of ms, or a
 // full run's clock (lib/keep-going.js), fed by the command's output and by growth of the events file it was handed.
-function runCommand(cmd, cwd, limit, platform = process.platform) {
+function runCommand(cmd, cwd, limit, platform = process.platform, end = stopTree) {
   const clock = limit && typeof limit === 'object' ? limit : null;
   return new Promise((resolve) => {
     const out = [];
@@ -396,6 +431,8 @@ function runCommand(cmd, cwd, limit, platform = process.platform) {
     let timer = null;
     let sampler = null;
     let sample = () => {};
+    let stopping = false;
+    let closed = null;
     let child;
     const finish = (status, sig) => {
       if (settled) return;
@@ -408,13 +445,25 @@ function runCommand(cmd, cwd, limit, platform = process.platform) {
       resolve({ code, status, signal: sig, tree, pid: child && child.pid,
         stdout: Buffer.concat(out).toString(), stderr: Buffer.concat(err).toString() });
     };
-    const stop = (why) => {
+    const close = (status, sig) => {
+      if (stopping) closed = [status, sig];
+      else finish(status, sig);
+    };
+    const stop = async (why) => {
       if (code) return;
       code = why;
-      tree = endTree(platform, child.pid);
+      stopping = true;
+      clearTimeout(timer);
+      tree = await end(platform, child.pid);
+      stopping = false;
+      if (closed) {
+        finish(...closed);
+        return;
+      }
       grace = setTimeout(() => {
         child.stdout.destroy();
         child.stderr.destroy();
+        child.unref();
         finish(null, null);
       }, PIPE_GRACE_MS);
     };
@@ -461,9 +510,9 @@ function runCommand(cmd, cwd, limit, platform = process.platform) {
     child.stderr.on('data', take(err));
     child.on('error', (e) => {
       if (!code) code = (e && e.code) || 'spawn failed';
-      finish(null, null);
+      close(null, null);
     });
-    child.on('close', (status, sig) => finish(status, sig));
+    child.on('close', close);
   });
 }
 
@@ -572,9 +621,13 @@ const PROFILE_ROLES = { fast: 'unit', complete: 'full' };
 const STAGES = new Set(['handover']);
 const HANDOVER_PASSES = 2;
 
-function readLog(root) {
+function readLog(root, { strict = false } = {}) {
   let lines = [];
-  try { lines = fs.readFileSync(path.join(root, '.claude', 'audit', 'verify-verdict.json'), 'utf8').split('\n'); } catch { return []; }
+  try { lines = fs.readFileSync(path.join(root, '.claude', 'audit', 'verify-verdict.json'), 'utf8').split('\n'); }
+  catch (error) {
+    if (strict && error.code !== 'ENOENT') throw error;
+    return [];
+  }
   const out = [];
   for (const line of lines) {
     try { out.push(JSON.parse(line)); } catch { /* a torn or blank line */ }
@@ -1034,7 +1087,86 @@ function gitKnows(tree, file) {
   return git(['ls-files', '--error-unmatch', '--', rel]) || git(['cat-file', '-e', `HEAD:./${rel}`]);
 }
 
-async function main(argv = process.argv.slice(2), { env = process.env, run = runCommand, out = (s) => process.stdout.write(s) } = {}) {
+function appendRun(root, record) {
+  const audit = path.join(root, '.claude', 'audit');
+  fs.mkdirSync(audit, { recursive: true });
+  fs.appendFileSync(path.join(audit, 'verify-verdict.json'), JSON.stringify(record) + '\n');
+}
+
+function withStepLog(root, step, write) {
+  const lock = path.join(root, '.claude', 'audit', 'seat-step-verdict.lock');
+  const token = fileLock.newToken();
+  const until = Date.now() + 5000;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  while (!fileLock.take(lock, { token, staleMs: 1000 })) {
+    if (Date.now() >= until) throw new Error('the seat step log is busy');
+    Atomics.wait(pause, 0, 0, 25);
+  }
+  try {
+    const latest = readLog(root, { strict: true }).findLast((r) => r?.source === 'verify-run' && r.step_run === true
+      && sameTree(r.tree, step.tree) && ['agent', 'unit', 'slug', 'session'].every((key) => r[key] === step[key]));
+    return write(latest, (record) => {
+      const previous = Date.parse(latest?.ts);
+      record.ts = new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous : 0)).toISOString();
+      appendRun(root, record);
+    });
+  } finally {
+    fileLock.release(lock, token);
+  }
+}
+
+function matchesInputs(before, record, failure) {
+  const after = record.changed_hashes;
+  const deleted = record.handover_deleted;
+  return ['files', 'changed', 'step_tests_added'].every((key) => JSON.stringify(record[key]) === JSON.stringify(failure[key]))
+    && after && Array.isArray(deleted) && Object.keys(after).length === Object.keys(before).length
+    && Object.entries(before).every(([file, hash]) => Object.hasOwn(after, file)
+      && (hash === 'deleted' ? after[file] === null && deleted.includes(file) : hash !== null && after[file] === hash));
+}
+
+async function handOver({ failure, logged, root, runFiles, out, output, clock, job }) {
+  const { tree, unit, attempt, files, changed } = failure;
+  const fail = (reason) => { output(`verify-run: host hand-over: ${reason}\n`); return 1; };
+  if (!logged) return fail('could not append the in-box failure');
+  if (!await seatHost.liveChannel(tree, Date.now(), job)) return fail('channel is unavailable');
+  const before = seatHost.inputHashes(path.resolve(tree), changed, runFiles);
+  if (Object.values(before).includes(null)) return fail('inputs changed during the host run (unreadable input)');
+  let id;
+  try { id = seatHost.requestHost(tree, { kind: 'run', job, unit, attempt, changed, files }); }
+  catch (error) { return fail(`could not publish a request: ${error.message}`); }
+  let reply;
+  try { reply = await seatHost.waitForReply(tree, id, STEP_RUN_MS[attempt] + 30000, clock); }
+  catch (error) { return fail(`host gave no readable record: ${error.message}`); }
+  if (!reply) return fail('host gave no reply');
+  if (typeof reply.output === 'string' && reply.output) output(reply.output.endsWith('\n') ? reply.output : `${reply.output}\n`);
+  if (reply.status === 'refused') return fail(`host refused: ${reply.reason}`);
+  const host = reply.record;
+  if (reply.status !== 'record' || !host || host.source !== 'verify-run' || host.step_run !== true
+      || typeof host.run_id !== 'string' || !host.run_id || host.run_id === failure.run_id
+      || !sameTree(host.tree, tree) || ['agent', 'unit', 'attempt', 'slug', 'session', 'profile', 'role'].some((key) => host[key] !== failure[key])) {
+    return fail('host gave no readable record for this attempt');
+  }
+  if (!['pass', 'fail'].includes(host.verdict) || host.handover_tests_ran !== true || host.reason === 'no test ran') {
+    return fail('host run executed no tests');
+  }
+  if (!matchesInputs(before, host, failure)) return fail('inputs changed during the host run');
+  const result = { ...host, token: failure.token, handover_reason: ENGINE_REFUSAL, handover_host: true,
+    handover_request_id: id, handover_origin_run_id: failure.run_id };
+  try {
+    const appended = withStepLog(root, failure, (latest, append) => {
+      if (latest?.run_id !== failure.run_id) return false;
+      append(result);
+      return true;
+    });
+    if (!appended) return fail('a newer step record superseded the in-box failure');
+  }
+  catch (error) { return fail(`could not append the host record: ${error.message}`); }
+  out(JSON.stringify(result) + '\n');
+  return result.verdict === 'pass' ? 0 : 1;
+}
+
+async function main(argv = process.argv.slice(2), { env = process.env, run = runCommand, out = (s) => process.stdout.write(s),
+  handoverClock, handoverOutput = (s) => process.stderr.write(s) } = {}) {
   const args = parseArgs(argv);
   const profile = typeof args.profile === 'string' ? args.profile : '';
   if (args.profile !== undefined && !PROFILE_ROLES[profile]) {
@@ -1046,6 +1178,11 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
     return 2;
   }
   const step = args.step !== undefined;
+  const hostMode = args['host-record'] !== undefined;
+  if (hostMode && (!step || args['no-handover'] !== true)) {
+    process.stderr.write('verify-run: --host-record requires --step and --no-handover\n');
+    return 2;
+  }
   if (step) {
     let refusal = '';
     if (profile !== 'fast') refusal = 'runs only with --profile fast';
@@ -1126,6 +1263,14 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
     }
   }
   const tree = typeof args.tree === 'string' ? args.tree : resolveDeclaredTree(root, session);
+  let hostRecord;
+  if (hostMode) {
+    try { hostRecord = seatHost.hostRecordPath(tree, args['host-record']); }
+    catch (error) {
+      process.stderr.write(`verify-run: ${error.message}\n`);
+      return 2;
+    }
+  }
   if (typeof args.tree !== 'string' && path.relative(path.resolve(root), path.resolve(tree)) !== '' && !startedIn(tree)) {
     process.stderr.write(`verify-run: measuring the worktree published for this session: ${tree}\n`);
   }
@@ -1187,6 +1332,13 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
     relFiles = files ? files.map(relOf) : [];
     if (runner === 'node') stepAdded = stepTestsFor({ cfg, tree, changed: relChanged }).filter((f) => !relFiles.includes(f));
     runFiles = [...relFiles, ...stepAdded];
+    if (hostMode) {
+      try { seatHost.checkSelection(path.resolve(tree), changed || [], [...(files || []), ...stepAdded]); }
+      catch (error) {
+        process.stderr.write(`verify-run: ${error.message}\n`);
+        return 2;
+      }
+    }
     if (stepAdded.length) process.stderr.write(`verify-run: the repo's step tests for the changed files (stepTests): ${stepAdded.join(', ')}\n`);
     try {
       routes = runFiles.length ? routeNamed(runFiles, true) : null;
@@ -1328,9 +1480,10 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
   // The record keeps the unsplit command: the readers of `command` (the usual time, `filtered`, the
   // failure list's shape check) read the legs as one run.
   const command = commands.join(' && ');
-  const plan = runPlan({ commands: commands.slice(0, addedFrom), composed: !mainNone && (composed || ownFrom !== null), runner, relFiles: runFiles || relFiles, settings, tree, root, changedTests, ownFrom: step ? 0 : ownFrom, routes });
+  const planSettings = { ...settings, reportLegacy: hostMode };
+  const plan = runPlan({ commands: commands.slice(0, addedFrom), composed: !mainNone && (composed || ownFrom !== null), runner, relFiles: runFiles || relFiles, settings: planSettings, tree, root, changedTests, ownFrom: step ? 0 : ownFrom, routes });
   for (const [i, route] of added.entries()) {
-    plan.items.push({ ...routeItem(route, commands[addedFrom + i], { settings, tree }), added: true, command: addedFrom + i });
+    plan.items.push({ ...routeItem(route, commands[addedFrom + i], { settings: planSettings, tree }), added: true, command: addedFrom + i });
     plan.stop = true;
     if (route.name === 'node') plan.legs++;
   }
@@ -1344,6 +1497,7 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
     ...(runnerMissing && !routes && (files || tied) ? { runner_missing: runnerMissing } : {}),
     ...(step ? { step_run: true, attempt: Number(args.attempt), agent: args.agent, unit: args.unit, files: relFiles, step_tests_added: stepAdded, changed: relChanged, limit_ms: STEP_RUN_MS[args.attempt] } : {}),
   };
+  const seatStep = step && !hostMode && args.agent.startsWith('codex-seat-');
 
   // The audit file is the RESOLVED ROOT's, even when the command ran in a redirected tree — same
   // split verify-gate makes (measure there, write here), so the token-scoped round queries keep
@@ -1380,7 +1534,11 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
     const record = { ...base, ...turn.fields, busy_machine: busyNow(), tree_hash: hashed && hashed.hash, ...fields };
     // A step run hashes the test files it ran too: the gate admits a file to attempt 2 only by its hash.
     const hashedChanged = tiedFields ? tiedFields.changed : step ? [...new Set([...relChanged, ...(runFiles || [])])] : null;
-    if (hashedChanged) record.changed_hashes = Object.fromEntries(hashedChanged.map((f) => [f, fileHash(tree, f)]));
+    if (hostMode) {
+      const inputs = Object.entries(seatHost.inputHashes(path.resolve(tree), relChanged, runFiles));
+      record.handover_deleted = inputs.filter(([, hash]) => hash === 'deleted').map(([file]) => file);
+      record.changed_hashes = Object.fromEntries(inputs.map(([file, hash]) => [file, hash === 'deleted' ? null : hash]));
+    } else if (hashedChanged) record.changed_hashes = Object.fromEntries(hashedChanged.map((f) => [f, fileHash(tree, f)]));
     if (profile === 'fast' && slug) Object.assign(record, deltaSince({ records: readLog(root), tree, slug, files: hashed && hashed.files }));
     if (role === 'full') {
       record.filtered = isFilteredFull(record.command || '');
@@ -1395,15 +1553,19 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
         warnSlow(slow.ratio);
       }
     }
-    try {
-      fs.mkdirSync(path.join(root, '.claude', 'audit'), { recursive: true });
-      fs.appendFileSync(path.join(root, '.claude', 'audit', 'verify-verdict.json'), JSON.stringify(record) + '\n');
+    let logged = false;
+    if (hostMode) seatHost.publish(tree, path.basename(hostRecord), record);
+    else try {
+      if (seatStep) withStepLog(root, record, (_latest, append) => append(record));
+      else appendRun(root, record);
+      logged = true;
     } catch { /* an unwritable audit dir must not also lose the stdout record below */ }
     if (record.verdict !== 'undeclared' && record.verdict !== 'skipped' && ledgered()) {
       endBuild(tree, { id: runId, ts: record.ts, source: 'verify-run', run_id: runId, builds: Array.isArray(record.builds) ? record.builds : null });
     }
-    out(JSON.stringify(record) + '\n');
+    if (!hostMode) out(JSON.stringify(record) + '\n');
     if (role === 'full' && record.verdict !== 'undeclared') process.stderr.write(fullSummary(record));
+    return { failure: record, logged };
   };
 
   if (stepSkip) {
@@ -1530,7 +1692,8 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
   // Every run hands its command the events file and, where this Node takes it, the child-call preload.
   const eventsFile = path.join(root, '.claude', 'audit', `test-events-${runId}.jsonl`);
   try { fs.mkdirSync(path.dirname(eventsFile), { recursive: true }); } catch { /* the events are then incomplete */ }
-  const runEnv = { NEXUS_TEST_EVENTS: eventsFile, NEXUS_TEST_STOP_MS: String(settings.slowMs) };
+  const runEnv = { NEXUS_TEST_EVENTS: eventsFile, NEXUS_TEST_STOP_MS: String(settings.slowMs),
+    ...(hostMode ? { NEXUS_SEAT_HANDOVER: 'off' } : {}) };
   const options = String(process.env.NODE_OPTIONS || '');
   if (nodeSupportsSkipPattern(process.versions.node) && !options.includes(PRELOAD_URL)) {
     runEnv.NODE_OPTIONS = `${options} --import=${PRELOAD_URL}`.trim();
@@ -1583,6 +1746,11 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
         try { fs.rmSync(path.join(tree, reportDir), { recursive: true, force: true }); } catch { /* left for the next run's sweep */ }
       }
       fields.over_speed_up = fields.test_times.filter((t) => t.ms > settings.speedUpMs).map(({ file, line, test, ms }) => ({ file, line, test, ms }));
+      if (hostMode) {
+        const fromReports = stepRan > (mixed ? read.test_times.length : 0)
+          || fields.failed_tests?.some((failure) => failure.runner !== 'node' && typeof failure.test === 'string' && failure.test.trim());
+        fields.handover_tests_ran = read.executedTest || Boolean(fromReports);
+      }
       const hashed = [...new Set([...fields.test_times, ...(timedOut || [])].map((t) => t.file).filter((f) => typeof f === 'string'))].sort();
       fields.timed_hashes = Object.fromEntries(hashed.map((f) => [f, fileHash(tree, f)]));
       // A mixed run asks each runner about its own files only.
@@ -1620,7 +1788,13 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
   const started = Date.now();
   if (role === 'full') clock = keepGoing({ limitMs: timeoutMs, windowMs });
   // A full run's commands share its clock; every other run's command gets the time left of its limit.
-  const limitLeft = () => clock || Math.max(1, timeoutMs - (Date.now() - started));
+  const remainingTime = () => timeoutMs - (Date.now() - started);
+  const limitLeft = () => clock || Math.max(1, remainingTime());
+  const runItem = (item) => {
+    // Starting a new step command after the shared deadline would give it time the attempt has spent. [verify-run BR-68]
+    if (step && remainingTime() <= 0) return { code: 'ETIMEDOUT', status: null, tree: null, stdout: '', stderr: '' };
+    return run({ ...item, env: { ...runEnv, ...item.env } }, tree, limitLeft());
+  };
   const slowTimer = usual ? setTimeout(() => warnSlow(SLOW_RATIO), Math.ceil(SLOW_RATIO * usual.usual_ms)) : null;
   if (slowTimer) slowTimer.unref();
   if (full && full.groups) {
@@ -1690,14 +1864,13 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
     if (onlyAdded && !plan.items[k].added) { k++; continue; }
     let end = k + 1;
     if (plan.items[k].group !== undefined) while (end < plan.items.length && plan.items[end].group === plan.items[k].group) end++;
-    const remaining = limitLeft();
     const batch = plan.items.slice(k, end);
     // A file leaves `uncovered` only when the command for its folder starts: a cut before that leaves it listed.
     const starting = batch.filter((item) => item.added).flatMap((item) => added[item.command - addedFrom].files);
     if (base.uncovered && starting.length) base.uncovered = base.uncovered.filter((f) => !starting.includes(f));
     // A shell item runs alone; the events it writes start where the file ended before it.
     const from = batch.length === 1 && !batch[0].file ? eventsSize() : null;
-    const results = await Promise.all(batch.map((item) => run({ ...item, env: { ...runEnv, ...item.env } }, tree, remaining)));
+    const results = await Promise.all(batch.map(runItem));
     for (const [n, item] of batch.entries()) {
       let res = results[n];
       // The command this item runs: node's two legs are one command, so an added command's item is not its index.
@@ -1715,7 +1888,7 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
           b.reuse = false;
           b.retried = true;
           beginBuild();
-          res = await run({ ...item, shell: b.build, direct: undefined, env: { ...runEnv, ...item.env } }, tree, limitLeft());
+          res = await runItem({ ...item, shell: b.build, direct: undefined });
           outputs.push(`${res.stdout}${res.stderr}`);
           outputOwner.push(index);
           ran = testsRan(index, res);
@@ -1734,13 +1907,20 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
   if (base.uncovered && base.uncovered.length) process.stderr.write(`verify-run: tied: not checked — no stage it reads tests ${base.uncovered.join(', ')}; stages whose tests it does not read: ${base.unread_stages.join(' · ')}\n`);
   // The red the record names: a cut, a crash or a signal over a plain red status.
   const red = reds.length ? (reds.find((r) => r.res.code || typeof r.res.status !== 'number') || reds.at(-1)).res : null;
+  if (hostMode) out(outputs.join(''));
   if (red) {
     const res = red;
     const captured = outputs.join('');
     const cause = failureCause(res);
     const ended = res.tree === null ? '' : res.tree ? '; process tree ended' : `; process tree NOT ended (pid ${res.pid})`;
+    const unconfirmed = reds.filter(({ res: r }) => r.tree === false);
+    const otherUnconfirmed = unconfirmed.filter(({ res: r }) => r !== res)
+      .map(({ res: r }) => `\n[verify-run] process tree NOT ended (pid ${r.pid})`).join('');
+    const seatRefusal = seatStep && !unconfirmed.length
+      && reds.every(({ res: r }) => !r.signal || r.tree === true)
+      && reds.some(({ res: r }) => isEngineRefusal(r));
     const durationMs = Date.now() - started;
-    releaseTurn(res.tree !== false);
+    releaseTurn(unconfirmed.length === 0); // [verify-run BR-34]
     let raise = '';
     if (cause === 'ETIMEDOUT' && role === 'full') {
       raise = fullCutLine(timeoutMs, { given: explicitMs(args['timeout-ms']) !== null, raisedFrom: fullCut && fullCut.raisedFrom, clock });
@@ -1752,7 +1932,7 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
     const explained = reds.every(({ item, res: r, last }) => item.file || wrapperExplained(item, r, last));
     const timedOutOnly = !res.code && typeof res.status === 'number' && explained && tests.events
       && tests.failed_tests.length === 0 && tests.timed_out.length > 0;
-    write({
+    const written = write({
       command,
       verdict: 'fail',
       duration_ms: durationMs,
@@ -1760,12 +1940,15 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
       // gate distinguishes "the suite is red" from "the suite never finished", and a reader should
       // not have to pattern-match an errno to tell them apart.
       reason: cause === 'ETIMEDOUT' ? 'timeout' : timedOutOnly ? 'tests-timed-out' : cause,
+      ...(seatRefusal ? { handover_reason: ENGINE_REFUSAL } : {}),
       ...(role === 'full' ? { failed: res.code || typeof res.status !== 'number' ? null : wholeRunFailed(tests, explained, () => failedTargets({ output: captured, repo: tree, command, root })) } : {}),
       ...unsplitField,
       ...tests,
       ...buildsField(),
-      ...excerptFields(`${captured}\n[verify-run] command failed: ${cause}${ended}\n${raise ? `[verify-run] ${raise}\n` : ''}`, pick, spill),
+      ...excerptFields(`${captured}\n[verify-run] command failed: ${cause}${ended}${otherUnconfirmed}\n${raise ? `[verify-run] ${raise}\n` : ''}`, pick, spill),
     });
+    if (seatRefusal) return handOver({ ...written, root, runFiles, out, output: handoverOutput, clock: handoverClock,
+      job: env.NEXUS_SEAT_HANDOVER });
     return 1;
   }
   const durationMs = Date.now() - started;
@@ -1775,7 +1958,11 @@ async function main(argv = process.argv.slice(2), { env = process.env, run = run
     write({ command, verdict: 'fail', reason: 'no test ran', duration_ms: durationMs, ...passed, ...buildsField() });
     return 1;
   }
-  write({ command, verdict: 'pass', duration_ms: durationMs, ...(role === 'full' ? { failed: [] } : {}), ...unsplitField, ...passed, ...buildsField() });
+  const written = write({ command, verdict: 'pass', duration_ms: durationMs, ...(role === 'full' ? { failed: [] } : {}), ...unsplitField, ...passed, ...buildsField() });
+  if (seatStep && !written.logged) {
+    handoverOutput('verify-run: could not append the seat step result\n');
+    return 1;
+  }
   return 0;
 }
 
@@ -2050,7 +2237,7 @@ function unreadGap({ unit, untied, shapeOf }) {
 // One runner's command as an item of a run: node's as its leg, any other through a shell, read by its own runner.
 function routeItem(route, shell, { settings, tree }) {
   if (route.name !== 'node') return { shell, leg: true, read: true };
-  const [leg] = nodeLegs({ targets: route.files, stop: { fastMs: settings.fastMs, slowMs: settings.slowMs }, labelled: settings.labelled, split: false, cwd: tree });
+  const [leg] = nodeLegs({ targets: route.files, stop: { fastMs: settings.fastMs, slowMs: settings.slowMs }, labelled: settings.labelled, split: false, cwd: tree, reportLegacy: settings.reportLegacy });
   return { file: 'node', args: leg.args, env: { ...leg.env }, leg: true };
 }
 
@@ -2073,7 +2260,7 @@ function runPlan({ commands, composed, runner, relFiles, settings, tree, root = 
   }
   if (changedTests.length) {
     const unit = runPlan({ commands: commands.slice(0, -1), composed, runner, relFiles, settings, tree, root });
-    const extra = nodeLegs({ targets: changedTests, stop, labelled: settings.labelled, split: false, cwd: tree });
+    const extra = nodeLegs({ targets: changedTests, stop, labelled: settings.labelled, split: false, cwd: tree, reportLegacy: settings.reportLegacy });
     return {
       items: [...unit.items.map((i) => ({ ...i, leg: true })), ...extra.map((l) => ({ file: 'node', args: l.args, env: { ...l.env }, leg: true }))],
       legs: unit.legs + extra.length,
@@ -2088,7 +2275,7 @@ function runPlan({ commands, composed, runner, relFiles, settings, tree, root = 
     together,
   });
   if (composed && runner === 'node') {
-    return asLegs('node', {}, nodeLegs({ targets: relFiles, stop, labelled: settings.labelled, split: false, cwd: tree }));
+    return asLegs('node', {}, nodeLegs({ targets: relFiles, stop, labelled: settings.labelled, split: false, cwd: tree, reportLegacy: settings.reportLegacy }));
   }
   // Below Node 22.1 no stop applies, so a declared command runs as declared, its shell expanding its globs.
   const invocation = commands.length === 1 && !composed && nodeSupportsSkipPattern(process.versions.node) ? nodeInvocation(commands[0], { root }) : null;

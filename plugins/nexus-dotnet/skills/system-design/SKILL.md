@@ -139,7 +139,7 @@ After making the decisions above, capture them into the target file by running:
 - **For a new service:** `create-service-claude-md` → writes `src/Services/{Name}/CLAUDE.md`
 - **For a new module:** `create-module-claude-md` → writes `src/Modules/{Name}/CLAUDE.md`
 
-Both skills are Architect-only: they set `disable-model-invocation: true` (a developer-session model never auto-invokes them) while staying `user-invocable: true` (a human can run them as `/{name}`). They walk the Architect through the full axis checklist — pre-filling from the current conversation — and confirm with the user before writing.
+Both are the Architect's planning step: run while planning the feature that adds the unit, before the plan is written, so the build starts at the scaffold skill. Each confirms its axes with the owner as its own steps say.
 
 Once the CLAUDE.md exists, the Developer runs the scaffold skill in a Developer session:
 

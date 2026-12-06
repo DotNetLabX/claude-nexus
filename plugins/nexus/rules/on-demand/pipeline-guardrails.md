@@ -64,8 +64,8 @@ The **Need** column scores how much a better model changes the result of the sea
 |---|---|---|---|---|---|
 | Architect | the agent file's model and effort | Fable at medium | the agent file's model and effort | 9 | planning a feature |
 | PO | the agent file's model and effort | Fable at medium | the agent file's model and effort | 9 | writing a spec |
-| Developer | the agent file's model and effort | Opus at high | Codex (gpt-6.2-sol) at xhigh where its seat is open | 8 | building code |
-| Solo | the agent file's model and effort | Opus at high | Codex (gpt-6.2-sol) at xhigh where its seat is open | 7 | a small fix |
+| Developer | the agent file's model and effort | Opus at high | Codex (sol) at xhigh where its seat is open | 8 | building code |
+| Solo | the agent file's model and effort | Opus at high | Codex (sol) at xhigh where its seat is open | 7 | a small fix |
 | Team lead | the agent file's model and effort | Opus at high | the agent file's model and effort | 6 | running the pipeline |
 | Learner | the agent file's model and effort | Fable at medium | the agent file's model and effort | 6 | turning lessons into rules |
 | Critic, where the spawn names no model | the agent file's model | Fable at medium | the agent file's model | 9 | spec or plan review, main reader |
@@ -84,19 +84,25 @@ The **Need** column scores how much a better model changes the result of the sea
 | Effort by model | Sonnet high, Opus xhigh, Fable xhigh (reader seats) | Fable medium, Opus high, Sonnet high (a spawn naming its own model) | Opus high, Sonnet high (a spawn naming its own model) | — | — |
 | Lowest effort on the light lane | low | medium | low | — | — |
 | Reader pairs, in order | Codex + Sonnet; Sonnet + Opus; Opus + Sonnet | Codex + Fable; Opus + Fable; Fable + Opus | the resolved review list | — | — |
-| Job list: review | — | — | gpt-6.2-astra at xhigh; gpt-6.2-sol at xhigh; Opus at high; Sonnet at high | — | — |
-| Job list: doneCheck | — | — | gpt-6.2-astra at xhigh; gpt-6.2-sol at xhigh; Opus at high; Sonnet at high | — | — |
-| Job list: panel | — | — | gpt-6.2-astra at xhigh; gpt-6.2-sol at xhigh; Opus at high; Sonnet at high | — | — |
-| Job list: research | — | — | gpt-6.2-sol at xhigh; Opus at high; Sonnet at high | — | — |
-| Job list: general | — | — | gpt-6.2-sol at xhigh; Sonnet at high | — | — |
-| Job list: audit | — | — | gpt-6.2-sol at xhigh; Sonnet at high | — | — |
-| Job list: discovery | — | — | gpt-6.1-terra at medium; Sonnet at medium | — | — |
+| Job list: review | — | — | astra at xhigh; sol at xhigh; Opus at high; Sonnet at high | — | — |
+| Job list: doneCheck | — | — | astra at xhigh; sol at xhigh; Opus at high; Sonnet at high | — | — |
+| Job list: panel | — | — | astra at xhigh; sol at xhigh; Opus at high; Sonnet at high | — | — |
+| Job list: research | — | — | sol at xhigh; Opus at high; Sonnet at high | — | — |
+| Job list: general | — | — | sol at xhigh; Sonnet at high | — | — |
+| Job list: audit | — | — | sol at xhigh; Sonnet at high | — | — |
+| Job list: discovery | — | — | terra at medium; Sonnet at medium | — | — |
 | Third reader under a gear that adds one | the family the pair lacks among Sonnet, Opus; none where none is left | the family the pair lacks among Fable, Opus; none where none is left | the third resolved review slot | — | — |
 | Gear reader tokens | Fable reads as Opus; a repeat takes the family the pair lacks, or is dropped | Sonnet reads as Fable; a repeat takes the family the pair lacks, or is dropped | Fable reads as Opus; a repeat takes the family the pair lacks, or is dropped | — | — |
 | After an early Codex drop | the next eligible pair from pair 2 on | the next eligible pair from pair 2 on | resolve the review again with Codex dropped | — | — |
 | After a late Codex drop | promote the second reader unless its model matches a writer or its family is held back (Fable); else a fresh main from pair 2 on, never Fable | promote the second reader unless its model matches a writer; else a fresh main from pair 2 on | resolve the review again with Codex dropped | — | — |
 | Author model and effort under a gear (rows 8 and 9) | Opus, high | Fable, medium for PO and architect; Opus, high for developer and team lead | Opus, high | — | — |
 | Never suggested by the config advisor | Fable | Sonnet | Fable | — | — |
+
+**Codex model names.** A family resolves to the newest version listed by the Codex account. Skip
+a family with no listed version, including when the account list is missing. A full name pins its
+version. For pairing or a done-check override, run `model-preset.js resolve --model {name} --compare`
+for each named Codex model. Compare the case-folded `comparison` fields and dispatch with `model`.
+A null `model` means the family is unavailable.
 
 - **The legacy pairs** serve the presets without job lists (→ agents-workflow.md § Critic rounds): pair 1 is Codex with
   the preset's second reader, where Codex is installed; pairs 2 and 3 are the preset's two Claude
@@ -177,9 +183,9 @@ account's limit keeps the usage hold.
   (→ codex-dispatch.md § Done check); at any other job it is read as unset, with the disclosure line
   below. At the three helper jobs and `doneCheck`, `codex` may carry an effort, `{ "model": "codex", "effort": "{level}" }`
   with one of the Codex levels below. With or without that effort, the entry may name the Codex model
-  sent with that job's runs, `"codexModel": "{name}"` (unset: the user's own Codex config decides) —
-  a name of letters, digits, `.`, `_`, `:` and `-` that opens with a letter or digit; a name of
-  another shape is not sent (→ codex-dispatch.md § Critic seat). An entry with any other key is read
+  sent with that job's runs, `"codexModel": "{name}"` (→ pipeline-guardrails.md § Model presets).
+  An omitted name or `codex` uses the account default. A full name must open with a letter or digit
+  and may contain letters, digits, `.`, `_`, `:` and `-` (→ codex-dispatch.md § Critic seat). An entry with any other key is read
   as unset; every other job takes a string. A value that cannot be used is read as unset, with one disclosure line in the spawning
   turn naming the job, the value and the value taken — never a halt: an unknown family, a job name
   no table declares, a family that never checks at `secondReader` or `doneCheck`. One job
@@ -251,10 +257,9 @@ a helper job's Codex entry has:
 { "developer": { "model": "codex", "effort": "high", "codexModel": "{a Codex model name}" } }
 ```
 
-`codexModel` names the Codex model the seat's jobs are sent — any model the user's Codex plan offers; unset, the
-user's own Codex config decides. `effort` is optional too; unset, the repo's `codex.effort` and then the user's
-Codex config decide. The name is checked for its shape only, as a helper job's is
-(→ § Helper agents — model and type): the account decides whether a well-shaped model name can run.
+`codexModel` takes a family or a full name (→ pipeline-guardrails.md § Model presets).
+An omitted name or `codex` uses the account default. If a family has no listed version, the
+Claude seat runs. If `effort` is unset, the repo's `codex.effort` and then the user's Codex config decide.
 
 **When the entry is used.** Only where all four hold: the role's row reads yes; Codex is available
 (→ codex-dispatch.md § Availability detection); the machine's sandbox check has passed (→ codex-dispatch.md § Seat job);
@@ -271,8 +276,8 @@ line names that gear.
 
 **A new row.** A role's seat is ready for Codex when its work has this shape: a brief goes in, files change inside
 the tree, a hand-back comes out — and it needs nothing only a Claude Code subagent has: starting agents, asking the
-owner, or being messaged while it works. "Not yet" says what a Codex job can do today; it is not a ban, and no
-model is refused. A row turns to yes, its fields filled, by a change to this table and the data file — never to
+owner, or being messaged while it works. "Not yet" describes what a Codex job supports today.
+A row turns to yes, its fields filled, by a change to this table and the data file — never to
 the job helper or the coordinator's rules.
 
 ## Agent model overrides and pairing
@@ -297,7 +302,7 @@ the job helper or the coordinator's rules.
   stands — the reader-pair list applies at spawn.
 - **Cross-model pairing — always on (ADR-93).** The verifier/critic/judge of any
   judgment artifact runs on a **different model** than its producer (→ pipeline-guardrails.md § Model presets).
-  Use the Claude family alias or the exact Codex model for the comparison. Side-by-side readers
+  Compare Claude by family alias and Codex by resolved model version, ignoring case. Side-by-side readers
   use distinct families where possible. There is no switch to turn it on: the master switch was
   removed, so a config still setting one changes nothing. Deterministic instruments are model-free
   and satisfy no pairing — the judgment layer over them is what pairs.

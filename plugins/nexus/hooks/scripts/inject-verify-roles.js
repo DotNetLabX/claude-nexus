@@ -26,7 +26,8 @@
  * ZERO FOOTPRINT BY DEFAULT. No verify.json, unreadable/malformed JSON, no `roles` key, or a `roles`
  * block with nothing usable in it → write nothing and exit 0. Same posture as inject-prohibitions.js
  * on a missing directory: an empty envelope is a cost with no payload, and a repo that declared
- * nothing must be byte-unchanged.
+ * nothing must be byte-unchanged. An invalid cross-tree commit target cannot hide the root's
+ * declared commit strategy, even if that directory has no verify roster.
  *
  * WHICH TREE. Root resolution mirrors read-tracker.js (CLAUDE_PROJECT_DIR || cwd), then honours a
  * session-matching `.claude/.worktree-target` line via lib/worktree-target.js — the same rule
@@ -40,8 +41,9 @@
  * release lint rejects it there), and the kernel's plugin-paths block — which is how the MAIN
  * session learns such a path — is a SessionStart injection that never reaches a spawn. Without this
  * block, developer.md would name a command its reader cannot locate. Still a data carrier: a
- * resolved path and a declared value, plus the one line saying where a step commit may land. The
- * rule itself stays developer.md's, and every refusal stays the helper's.
+ * resolved path and a declared value, plus the one line saying where a step commit may land. A
+ * cross-tree commit requires a live checkout of the session's own repository. The step rule stays
+ * developer.md's, and every refusal stays the helper's.
  *
  * THIRD PAYLOAD — the runner block (F147), FIRST in the payload. When the tree declares a non-empty
  * `roles.unit` — the same arming condition as test-entry-gate.js — the carrier delivers the resolved
@@ -63,6 +65,7 @@ const fs = require('fs');
 const path = require('path');
 const { resolveRole } = require('./lib/resolve-role');
 const { resolveDeclaredTree } = require('./lib/worktree-target');
+const { isLiveWorktree } = require('./lib/working-copies');
 
 // Roles that write application source — the same boundary verify-gate.js draws, and for the same
 // reason: these are the spawns with a step to close.
@@ -97,6 +100,11 @@ const MAX_ROLE_CHARS = 300;
 // payload that passes here cannot fail there.
 const DELIVERY_BUDGET = 2000;
 
+function quoteBashPath(file) {
+  const slashed = file.split(path.sep).join('/');
+  return `"${slashed.replace(/[$`"\\]/g, (char) => `\\${char}`)}"`;
+}
+
 // The per-step commit block. Emitted ONLY when the tree declares that strategy — every other repo
 // stays byte-identical, which is this carrier's standing posture.
 //
@@ -105,19 +113,18 @@ const DELIVERY_BUDGET = 2000;
 // strategy entirely — its own file says so. Delivering a commit helper into a context whose agent
 // file never authorizes using it would grant a capability no rule governs, which is the shape of
 // every accident this feature is otherwise built to prevent.
-function commitBlock(tree, role) {
+function commitBlock(root, destination, role) {
   if (role !== 'developer') return '';
   let cfg;
-  try { cfg = JSON.parse(fs.readFileSync(path.join(tree, '.claude', 'nexus-agents.json'), 'utf8')); }
+  try { cfg = JSON.parse(fs.readFileSync(path.join(destination, '.claude', 'nexus-agents.json'), 'utf8')); }
   catch { return ''; }                                  // absent or malformed — nothing to declare
   if (!cfg || cfg.commitStrategy !== 'per-step') return '';
 
-  // POSIX separators even on Windows: the path is pasted into a command line, where a backslash is
-  // an escape character. Quoted for the same reason a path with spaces must be.
-  const script = path.join(__dirname, 'commit-step.js').replace(/\\/g, '/');
+  const script = quoteBashPath(path.join(__dirname, 'commit-step.js'));
+  const treeOption = destination === root ? '' : ` --tree ${quoteBashPath(destination)}`;
   return '```\n' +
     'Nexus commit strategy: per-step (.claude/nexus-agents.json)\n' +
-    `  node "${script}" --slug <slug> --step <n> --msg-file <path> -- <path>...\n` +
+    `  node ${script} --slug <slug> --step <n> --msg-file <path>${treeOption} -- <path>...\n` +
     'Commit each finished step this way and no other: only on the slug branch, only the paths you ' +
     'list, never a raw git command. Integration squashes the branch.\n' +
     'The message file is yours to write anywhere outside the repo tree (a temp path); subject ' +
@@ -127,22 +134,22 @@ function commitBlock(tree, role) {
 
 function runnerBlock(roles, role, agentId) {
   if (typeof roles.unit !== 'string' || roles.unit.trim() === '') return '';
-  const runner = path.join(__dirname, 'verify-run.js').replace(/\\/g, '/');
-  const labeller = path.join(__dirname, 'label-tests.js').replace(/\\/g, '/');
+  const runner = quoteBashPath(path.join(__dirname, 'verify-run.js'));
+  const labeller = quoteBashPath(path.join(__dirname, 'label-tests.js'));
   // The unit state is written after this event, so the unit and the attempt are slots the developer
   // fills; the test-entry gate checks both and names the right ones when it refuses.
   if (role === 'developer') {
     return '```\n' +
-      `run tests: node "${runner}" --profile fast --step --attempt <1|2> --agent ${agentId || '<your agent id>'} ` +
+      `run tests: node ${runner} --profile fast --step --attempt <1|2> --agent ${agentId || '<your agent id>'} ` +
       '--unit <the step you are building | fix-c{N} in a fix round> --slug <slug> --changed <every file this step changed> [--files <test files>]\n' +
       'a step run: attempt 2 only after a red; the Bash tool timeout for it is 180000 ms\n' +
-      `then label from that run: node "${labeller}" --run <run_id>\n` +
+      `then label from that run: node ${labeller} --run <run_id>\n` +
       '```';
   }
   return '```\n' +
-    `run tests: node "${runner}" --profile fast --tied --changed <every file this step changed> --slug <slug>\n` +
-    `the test file you are writing: node "${runner}" --profile fast --files <test file>... --slug <slug>\n` +
-    `then label from that run: node "${labeller}" --run <run_id>\n` +
+    `run tests: node ${runner} --profile fast --tied --changed <every file this step changed> --slug <slug>\n` +
+    `the test file you are writing: node ${runner} --profile fast --files <test file>... --slug <slug>\n` +
+    `then label from that run: node ${labeller} --run <run_id>\n` +
     '```';
 }
 
@@ -158,15 +165,18 @@ process.stdin.on('end', () => {
 
     const root = process.env.CLAUDE_PROJECT_DIR || data.cwd || process.cwd();
     const tree = resolveDeclaredTree(root, data.session_id);
+    const crossTree = path.relative(root, tree) !== '';
+    const commitTree = role === 'developer' && crossTree && isLiveWorktree(tree, root) ? tree : root;
+    const commit = commitBlock(root, commitTree, role);
 
-    let cfg;
+    let roles;
     try {
-      cfg = JSON.parse(fs.readFileSync(path.join(tree, '.claude', 'verify.json'), 'utf8'));
-    } catch {
-      return process.exit(0); // absent or malformed — zero footprint, never a partial envelope
+      roles = JSON.parse(fs.readFileSync(path.join(tree, '.claude', 'verify.json'), 'utf8'))?.roles;
+    } catch { /* no roster declaration */ }
+    if (!roles || typeof roles !== 'object') {
+      if (!commit || !crossTree || commitTree !== root) return process.exit(0);
+      roles = {};
     }
-    const roles = cfg && cfg.roles;
-    if (!roles || typeof roles !== 'object') return process.exit(0);
 
     // Only string values survive: a null, a number, or a nested object is not a runnable command,
     // and shipping one would put an un-runnable string in front of the model as if it were one.
@@ -183,7 +193,6 @@ process.stdin.on('end', () => {
       return `  ${r}: ${shown}${ROLE_NOTES[r] || ''}`;
     }).join('\n');
 
-    const commit = commitBlock(tree, role);
     if (present.length === 0 && !commit) return process.exit(0);
     const runner = runnerBlock(roles, role, String(data.agent_id || ''));
     const note = role === 'developer'
@@ -217,15 +226,10 @@ process.stdin.on('end', () => {
     // the platform persists an oversize payload to a file the model never sees, so losing both
     // blocks is strictly worse than losing the one the reader can recover from `.claude/verify.json`.
     //
-    // Reachability, stated honestly: with the four-role roster this hook actually emits, the floor
-    // caps the roster near 300 chars, the commit block near 400 and the runner block near 450, so
-    // these lines are a FLOOR rather than a live path — reachable only if the role list grows or a
-    // plugin root gets implausibly long. Kept because the alternative is a silent over-budget emit,
-    // which is the one failure mode a carrier cannot detect. Past the roster, the commit block goes
-    // before the runner block.
+    // The fixed command blocks set the floor when the roster is gone.
     const over = () => Buffer.byteLength(body, 'utf8') > DELIVERY_BUDGET;
-    if ((commit || runner) && over()) body = assemble('');
-    if (commit && runner && over()) body = assemble('', false);
+    if ((commit || runner) && over()) body = assemble(''); // [inject-verify-roles BR-3]
+    if (commit && runner && over()) body = assemble('', false); // [inject-verify-roles BR-2]
 
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: body },

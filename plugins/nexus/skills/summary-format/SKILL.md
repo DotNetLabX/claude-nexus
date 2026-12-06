@@ -15,14 +15,14 @@ claims, and only the second is evidence that anyone checked.
 
 `summary.md` is written before any full suite runs. With `features.fullSuite` off no pipeline stage runs one — publish
 and CI do — and the line reads `not run — features.fullSuite off`; with it on, the suite runs once on the
-default branch after the merge on the owner's yes, and its result goes to the communication log and the
+default branch after the merge when the `full suite after merge` answer is to run it. Its result goes to the communication log and the
 closing report, never back into this file. Either way the line states what ran before the merge, each value
 transcribed from the newest record of that run at this tree's content, never from recollection:
 `tied` from the tied runs that cover the change, `premerge` from the `premerge` role's record, or
 `undeclared` where the repo names no `premerge` role. Where a passing complete record at this content
 discharged the close in their place (a gear's handover run, or another feature's run), the line names
 it and its slug instead. Where the repo declares no `roles.full` the line reads `undeclared`, and where
-no full run follows — a close that merges nothing, or the owner's no — it reads `not run — {why}` in place of
+no full run follows — a close whose commit never reaches the default branch, or a skip answer — it reads `not run — {why}` in place of
 `after the merge`. **A summary never states that a complete run passed when none ran before it was
 written.** A red whose every failure passed in the solo's proof call with nothing of its fix in it, or whose only
 failures are timeouts in tests the change did not touch, still closes, and so does a red at the close's

@@ -1,7 +1,7 @@
 'use strict';
 /**
- * The default branch of a tree: the one resolver commit-step.js, foreign-commits.js, merge-close.js and
- * lib/run-verdict.js call. The order is agents-workflow.md § Branch Pre-Flight & Default-Branch Resolution's, duplicated here
+ * The default branch of a tree: the one resolver commit-step.js, foreign-commits.js, merge-close.js, remove-tree.js
+ * and lib/run-verdict.js call. The order is agents-workflow.md § Branch Pre-Flight & Default-Branch Resolution's, duplicated here
  * because these scripts run with no agent context; tests/lint/convergence.test.mjs holds the two in step.
  *
  *   1. `.claude/.base-branch` in `dir` — its first line, the branch this tree is built on. A blank file, or one

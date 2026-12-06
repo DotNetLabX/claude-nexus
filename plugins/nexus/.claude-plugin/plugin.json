@@ -1,7 +1,7 @@
 {
   "name": "nexus",
-  "version": "2.4.159",
-  "description": "Nexus core — a stack-agnostic multi-agent team pipeline (architect, developer, reviewer, PO, critic, learner, team-lead, solo) with always-on rules, persona commands, process skills, and a security guard.",
+  "version": "2.4.180",
+  "description": "Nexus core — a stack-agnostic multi-agent team pipeline (architect, developer, reviewer, PO, critic, learner, team-lead, solo) with always-on rules, persona commands, process skills, and role enforcement.",
   "author": {
     "name": "ldumit"
   },
@@ -14,12 +14,6 @@
     "planning"
   ],
   "userConfig": {
-    "security_mode": {
-      "type": "string",
-      "title": "Security mode",
-      "description": "Install posture: open (block catastrophic actions only — recommended) | hardened (strict, for teams/CI) | off (no guard).",
-      "default": "open"
-    },
     "token_audit": {
       "type": "boolean",
       "title": "Audit trail (tool calls + token consumption)",

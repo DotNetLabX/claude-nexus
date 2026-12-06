@@ -238,10 +238,28 @@ function testEntry({ root, tree, role, jobId, activity, marks }) {
   return { testEntry: lines };
 }
 
-function overTwo(runs) {
-  const counts = {};
-  for (const r of runs) counts[r.unit] = (counts[r.unit] || 0) + 1;
-  return Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 2));
+function overTwo(runs) { // [codex-job BR-53]
+  const calls = new Map();
+  const legacyRefusals = new Map();
+  for (const r of runs) {
+    const unit = String(r.unit);
+    if (!calls.has(unit)) calls.set(unit, new Set());
+    const key = JSON.stringify([unit, r.attempt, r.session, r.slug]);
+    const refusals = legacyRefusals.get(key) || [];
+    if (r.handover_host) {
+      const origin = r.handover_origin_run_id;
+      const index = origin ? refusals.lastIndexOf(origin) : refusals.length - 1;
+      const paired = index >= 0 ? refusals.splice(index, 1)[0] : null;
+      calls.get(unit).add(origin || paired || r.run_id);
+    } else {
+      calls.get(unit).add(r.run_id);
+      if (r.handover_reason && r.verdict === 'fail') {
+        refusals.push(r.run_id);
+        legacyRefusals.set(key, refusals);
+      }
+    }
+  }
+  return Object.fromEntries([...calls].filter(([, seen]) => seen.size > 2).map(([unit, seen]) => [unit, seen.size]));
 }
 
 // `{files, listed}`: each file whose content changed while the job ran, relative to the tree with forward slashes,

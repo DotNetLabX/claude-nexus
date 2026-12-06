@@ -33,16 +33,20 @@ owner per fact — point at the split, don't restate it.)
 ### 1. Scope the edit
 
 **Check the rule before you change it.** Read the rule you are about to touch and the rules around
-it, then ask:
+it — in a rule file with a size cap, the whole file, whose rules are few. Of each, ask:
 
 1. Does it still apply?
 2. Is it still useful, or does it guard a case that no longer happens?
 3. Can I delete it, or merge it with a neighbour?
 4. Can I rewrite it so the new case fits, instead of adding an exception beside it?
 
+In a capped file everything that can go goes, never only enough to fit. Before a rule is deleted,
+find what uses it — tests, scripts, generated copies, live registries, other rules, and the sessions
+that get the text from nowhere else — and update or keep each; a rule something needs stays, and so
+does one the owner ruled on unless the owner agrees.
+
 Add text only after that, as much as the change really needs. This is a judgement, never a size
-limit. A review finding goes through the same check before it becomes a rule. A rule the owner ruled
-on stays unless the owner agrees.
+target. A review finding goes through the same check before it becomes a rule.
 
 Then make the **smallest coherent edit** that lands the change and leaves no surface contradicting
 another. Apply several related fixes as one **consolidating pass**, the `improve-skills` fix-channel

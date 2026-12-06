@@ -2,6 +2,10 @@
 
 All notable changes to the `nexus-php` plugin.
 
+## [0.2.4] — 2026-11-25
+- PATCH bump.
+  - plugin.json metadata change
+
 ## [0.2.3] — 2026-10-09
 - PATCH bump.
   - skill change (mine-verify-cover-php)

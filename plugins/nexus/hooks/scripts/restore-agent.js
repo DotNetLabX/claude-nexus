@@ -25,7 +25,9 @@
  * never reaches the model. We emit identity + the agent's one-line frontmatter description + the
  * resolved absolute agent-file path + an instruction to read it. In a plugin that file is NOT at
  * .claude/agents/ and ${CLAUDE_PLUGIN_ROOT} does not expand in command/agent markdown, so the
- * path is resolved here and handed to the model already absolute.
+ * path is resolved here and handed to the model already absolute. The Read tool refuses a
+ * whole-file read over 256 KB, and the largest role files are over it, so the pointer also says
+ * how to read such a file in parts through its last line.
  *
  * The pointer also RE-GROUNDS the resumed session (ADR-89, which amends ADR-85): re-adopting the
  * role file is not the same as re-grounding in the work, so the payload also tells the agent to
@@ -110,6 +112,8 @@ process.stdin.on('end', () => {
       `FIRST ACTION, before resuming anything: Read ${found.file} in full and re-adopt it exactly — ` +
       `this IS your role — then re-run any "Context to load first" duties it names before ` +
       `continuing the task that was in progress.\n` +
+      `A role file too big for one Read is read in parts (offset and limit), one after another, ` +
+      `through its last line — never left part-read.\n` +
       `${CLAIMS} (backlog, summaries, ADRs, CLAUDE.md, the plugin's rules) before acting on it.\n` +
       `If that Read is unavailable or denied (in a plugin install the file lives in the plugin ` +
       `cache, outside the project workspace), ` +

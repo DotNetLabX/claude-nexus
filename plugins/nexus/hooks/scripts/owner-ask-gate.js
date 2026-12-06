@@ -18,8 +18,7 @@
  *
  * THE CHECK SET IS NOT THIS FILE'S TO EXTEND. The contract names thirteen checks and declares the
  * set exhaustive; CHECK_NAMES and CHECK_ORDER are that list, in the letter order its refusals use.
- * The owner-away refusal and the gear refusal below are not further checks: each refuses on the
- * session's state, names no check, and sits in neither list.
+ * The state refusals below act before the shape checks and name no check.
  *
  * POSTURE, mirroring prohibition-gate.js's scope check: deny in the FOREGROUND with a reason that names
  * every failed check at once, with the text that failed where the gate knows it, so one rewrite fixes
@@ -39,8 +38,14 @@
  * `ask me` lets the ask through; so does a learner or solo session, whatever context survives from a
  * paused feature. Any failure reading the state allows the call.
  *
- * THE QUESTION-STYLE SWITCH: the thirteen checks run only in a repo that sets
- * `features.nexusQuestionStyle` to the JSON `true` in its `.claude/nexus-agents.json`. Any other
+ * AUTO ROUTINE QUESTIONS: after the away and gear refusals, with question style and auto on, a
+ * FOREGROUND routine ask of a known entry is refused unless its catalogue mark is `asked` or
+ * `conditional`. The reason names the answers to take and sends any remaining questions to a
+ * separate box. A companion needs an owner question in its box. An unreadable catalogue
+ * skips this refusal. A spawned agent goes to the shape checks.
+ *
+ * THE QUESTION-STYLE SWITCH: the thirteen checks run only when the owner's `nexus/profile.json` in
+ * their Claude Code config folder sets top-level `nexusQuestionStyle` to the JSON `true`. Any other
  * value, or no file, key or readable JSON, means Claude Code's own question style: the checks are
  * skipped, foreground and background alike, and nothing is logged. The owner-away and gear refusals
  * run before the switch is read.
@@ -74,7 +79,9 @@ const { resolveRole, KNOWN_ROLES } = require('./lib/resolve-role');
 const { isSpawned } = require('./lib/is-spawned');
 const { readSessionPersona } = require('./lib/read-session-persona');
 const { readOwnerAway } = require('./lib/read-owner-away');
-const { readCatalogue, normalizeName } = require('./lib/standard-questions');
+const { testSeam } = require('./lib/codex-entry');
+const { readQuestionSwitches, readAutoRoutineQuestions } = require('./lib/question-switches');
+const { readCatalogue, readAutoCatalogue, normalizeName } = require('./lib/standard-questions');
 const { readAskWords, readProjectAllowance, matchListed } = require('./lib/ask-words');
 const gears = require('./lib/gears');
 const { resolveDeclaredTree } = require('./lib/worktree-target');
@@ -125,8 +132,7 @@ const CONFIDENCE_ANYWHERE_RE = /Confidence:/i;
 // here would only move the refusal to the bracket check with a less useful reason.
 const RECOMMENDED_RE = /\(Recommended\)\s*$/;
 
-// The routine line: a catalogued name, the word that marks the question as asked by rule in every
-// run of its kind, then this run's own facts.
+// The routine line: a catalogued name, the routine marker, then this run's own facts.
 const ROUTINE_LINE_RE = /^(.+?), routine: \S/;
 // The plural is the same word: `matchListed` folds a trailing `s` for every listed entry, and a ban
 // that caught "routine" but not "routines" would differ from the word checks beside it.
@@ -242,6 +248,36 @@ function gearRefusal(data, root, role) {
   } catch {
     return null;
   }
+}
+
+function autoRefusal(questions, catalogue) {
+  const hits = new Map();
+  let hasOwnerQuestions = false;
+  let hasResearchCompanion = false;
+  for (const q of questions) {
+    const second = typeof q?.question === 'string' ? q.question.split(/\r?\n/)[1] : undefined;
+    const routine = ROUTINE_LINE_RE.exec(second ?? '');
+    const name = routine ? normalizeName(routine[1]) : null;
+    const entry = catalogue.get(name);
+    if (name === 'research companion' && entry?.askable) {
+      hasResearchCompanion = true;
+    } else if (!entry || entry.askable) {
+      hasOwnerQuestions = true;
+    } else {
+      hits.set(name, entry.instruction || 'Take the recommended option.');
+    }
+  }
+  if (!hits.size) {
+    return hasResearchCompanion && !hasOwnerQuestions
+      ? 'auto routine questions are on. Drop the companion and answer without it.'
+      : null;
+  }
+
+  const answers = [...hits].map(([name, instruction]) => `${name} — ${instruction}`).join(' ');
+  return `auto routine questions are on. ${answers} ` +
+    'List each answer on its own line in the reply where work next stops.' +
+    (hasResearchCompanion ? ' Drop any companion for a question answered by auto.' : '') +
+    (hasOwnerQuestions ? ' Ask the remaining owner questions in a separate box.' : '');
 }
 
 /**
@@ -566,13 +602,23 @@ function main(input) {
     if (geared) return deny(geared);
   }
 
-  if (!questionStyleOn(root)) return allow();
+  if (!readQuestionSwitches().nexusQuestionStyle) return allow();
+
+  const questions = data.tool_input.questions;
+  const catalogueFile = testSeam('NEXUS_QUESTION_CATALOGUE_FILE');
+  const auto = !background && readAutoRoutineQuestions(root).enabled;
+  const autoCatalogue = auto ? readAutoCatalogue(catalogueFile) : null;
+  if (autoCatalogue) {
+    const reason = autoRefusal(questions, autoCatalogue);
+    if (reason) return deny(reason);
+  }
+  const catalogue = autoCatalogue ?? readCatalogue(catalogueFile);
 
   const shipped = readAskWords();
   const lists = shipped
     ? { words: shipped.vocabulary, pointers: shipped.pointers, allow: readProjectAllowance(root) }
     : null;
-  const verdict = evaluate(data.tool_input.questions, readCatalogue(), lists);
+  const verdict = evaluate(questions, catalogue, lists);
   if (!verdict) return allow();
 
   const reason = `${verdict.header ? `${verdict.header}: ` : ''}${verdict.detail} — ${REWORD_TAIL}`;
@@ -606,13 +652,6 @@ function logViolation(root, row) {
   } catch { /* observation must never wedge the call */ }
 }
 
-function questionStyleOn(root) {
-  try {
-    const raw = fs.readFileSync(path.join(root, '.claude', 'nexus-agents.json'), 'utf8');
-    return ((JSON.parse(raw) || {}).features || {}).nexusQuestionStyle === true;
-  } catch { return false; }
-}
-
 function deny(reason) {
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
@@ -627,7 +666,7 @@ function deny(reason) {
 function allow() { process.exit(0); }
 
 module.exports = {
-  needsInspection, bareIds, checkQuestion, evaluate, questionStyleOn,
+  needsInspection, bareIds, checkQuestion, evaluate,
   PREFIXED_ID_RE, SLUG_ID_RE, LEDGER_ID_RE, WELL_KNOWN_PREFIXES,
   CHECK_NAMES, CHECK_ORDER, REWORD_TAIL, AWAY_REASON, GEAR_REASON,
 };

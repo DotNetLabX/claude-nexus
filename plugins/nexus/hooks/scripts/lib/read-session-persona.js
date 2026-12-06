@@ -6,12 +6,11 @@
  * the same pattern that produced the documented drift incident behind `is-code-file` and
  * `resolve-role` (F45-RuntimeDriftHardening Step 3). Subagent calls carry `agent_type`; the
  * main thread does not, so its role is recorded per-session in `.claude/.personas.json` and
- * read back here. Every caller uses it as the middle tier of the same attribution chain:
- * `data.agent_type || readSessionPersona(sid, root) || 'main'`.
+ * read back here when a caller has no `agent_type`. Each caller chooses its fallback role.
  *
  * Signature is `(sid, root)` — the root is CALLER-RESOLVED and passed in, never derived here.
- * Root policy legitimately differs per hook (guard.js resolves from `data.cwd`, the two loggers
- * from their own already-resolved root), so centralizing it would force one policy on all three.
+ * The guard prefers the project folder from the environment, with the call's working folder as
+ * a fallback. The loggers pass their own resolved root.
  *
  * Fail-soft by contract: a falsy `sid` short-circuits to `null` WITHOUT touching the filesystem,
  * and any error — missing file, unreadable file, malformed JSON, a throw on indexing — returns

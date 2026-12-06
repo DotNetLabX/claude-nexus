@@ -4,16 +4,16 @@
 
 ## Reading order
 
-Maps read before the code never found code faster than a search, and, read first, framed wrong answers. An agent
-cannot read a map only for a location: what it reads shapes what it then sees in the code. So, for any question
-about how the code behaves:
+For any question about how the code behaves:
 
-1. **Find the place by searching the code** — names, strings, routes, configuration keys. Use a map only when the
-   search finds nothing, and then only for a location: the KB index, a code graph, or the flow atlas —
-   `docs/flow-atlas/`, only where it exists and `.claude/nexus-agents.json` sets `features.flowAtlas` to `true`; otherwise skip it.
-2. **The answer comes from the code you read.** Every claim rests on code or configuration you opened.
-3. **Read the KB entry, digest or registry row afterwards, for the why** — a decision, a ruling, a reason the code
-   cannot show. Where a document and the code disagree, the code wins.
+1. **Where the repo has maps or rules, they may come first.** They can show where to look and what to expect.
+   They are a start, never the answer. With none, start at the code.
+2. **Reading the code is mandatory.** Before you answer, open the code and configuration the answer rests on,
+   as fully as if the documents did not exist.
+3. **Look for what the documents leave out.** A rule or a map states the general case: search the code and
+   configuration for the exceptions, conditions and settings that change it. Where they disagree, the code wins.
+
+One map has a switch: the flow atlas is `docs/flow-atlas/`, only where it exists and `.claude/nexus-agents.json` sets `features.flowAtlas` to `true`; otherwise skip it.
 
 ## Known sources
 
@@ -29,18 +29,22 @@ explanation or a decision that rests on a known source, opens that source:
   source cannot be opened: say so in one short sentence, and treat what rests on it as unconfirmed. Two known sources
   cover the same thing: use the one you judge most important, and show one short warning naming both and the one you
   used. A spawned agent has no screen, so it puts that sentence or that warning in its hand-back.
-- **Before saying something in the product is a mock or not built, check the repo's knowledge base** for an existing
-  implementation. This sits beside § Reading order, not in place of it: an agent that reads code still searches the
-  code first, and the code wins; the knowledge-base check is the floor every agent meets.
+- **Before saying something in the product is a mock or not built, check the repo's knowledge base**, where it has one,
+  for an existing implementation. This sits beside § Reading order, not in place of it. An agent that reads code
+  still reads the code, and the code wins. The knowledge-base check is the floor every agent meets.
 
 A corpus the repo declares as a knowledge channel keeps the channels plugin's own rules, and a published copy keeps
 § Repo Grounding Contract, its "may be behind" note included; every other known source follows this section.
 
 ## Business-Rules Registries
 
-For a behavior question about a specific class/unit, after reading the unit's code, read `docs/business-rules/<area>/<unit>.md` for its rules and their reasons — if present it holds the unit's verified rules with per-row provenance (`source: code | spec | both`), status, and criticality (ADR-45). Skip silently when `docs/business-rules/` doesn't exist in the repo.
+For a behavior question about a specific class/unit, read `docs/business-rules/<area>/<unit>.md` if it exists
+(→ § Reading order). It holds the unit's verified rules and their reasons, with per-row provenance
+(`source: code | spec | both`), status, and criticality (ADR-45).
 
-The module digest (`docs/business-rules/{module}/digest.md`) states a module's business concepts in plain language and cites its rules by tag. Read it after the code of that module, when the question is about a concept, or before editing or reviewing behaviour in that module (→ § Reading order); read registry rows per tag, never front to back.
+The module digest (`docs/business-rules/{module}/digest.md`) states a module's business concepts in plain language
+and cites its rules by tag. Read it if it exists when the question is about a concept, or before editing or reviewing
+behaviour in that module (→ § Reading order). Read registry rows per tag, never front to back.
 
 ## Glossary-First Naming
 

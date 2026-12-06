@@ -110,12 +110,17 @@ function family(value) {
  * model for the seat ('preset'), else the shipped frontmatter default ('agent file'). The empty string is
  * unresolved.
  */
-function resolveSeat(agent, cfg, preset) {
+function resolveSeat(agent, cfg, preset, resolveCodex) {
   const codex = preset.seats[agent];
-  if (codex) return { model: codex.codexModel || '', from: codex.source ? 'preset' : 'repo', engine: 'codex' };
+  if (codex) {
+    const model = resolveCodex(codex.codexModel);
+    if (model !== null) return { model, from: codex.source ? 'preset' : 'repo', engine: 'codex' };
+  }
   const entry = cfg && cfg[agent];
   if (entry && typeof entry.model === 'string' && entry.model.trim() && !ce.readsCodex(entry.model)) {
-    return { model: entry.model.trim().toLowerCase(), from: 'repo' };
+    const model = entry.model.trim().toLowerCase();
+    if (presets.resolveCodexModel(model) === null) return { model: resolveCodex(model), from: 'repo', engine: 'codex' };
+    return { model, from: 'repo' };
   }
   const seat = presets.seatFor(preset.name, { role: agent });
   if (seat) return { model: seat.model.toLowerCase(), from: 'preset' };
@@ -127,7 +132,11 @@ function resolveSeat(agent, cfg, preset) {
   } catch { return { model: '', from: 'agent file' }; }
 }
 
-const resolveModel = (agent, cfg, preset) => resolveSeat(agent, cfg, preset).model;
+function collisionModel(seat, codex) {
+  if (!seat.model) return null;
+  if (!codex) return family(seat.model);
+  return seat.engine === 'codex' || !presets.familyOf(seat.model) ? seat.model.toLowerCase() : null;
+}
 
 /** The family the preset in force runs its own done check on, or null where the architect's resolved model decides. */
 function presetDoneCheckFamily(preset) {
@@ -162,7 +171,7 @@ function checkCodexJob(key, v) {
   return [];
 }
 
-function checkJobs(jobs, cfg, preset) {
+function checkJobs(jobs, developer, preset, resolveCodex) {
   const out = [];
   const valueLine = (key, v) =>
     `${PREFIX} jobs.${key} is ${show(v)}, outside the ${FAMILY_COUNT} families (${FAMILIES.join(', ')}) — the spawn reads it as unset.`;
@@ -184,10 +193,9 @@ function checkJobs(jobs, cfg, preset) {
     if ((HELPER_JOBS.includes(key) || key === 'doneCheck') && (isCodex(v) || isObject(v))) {
       const problems = isObject(v) ? checkCodexJob(key, v) : [];
       out.push(...problems);
-      const developerModel = preset.seats.developer?.codexModel;
-      if (key === 'doneCheck' && developerModel && (isCodex(v) || ce.codexEntry(v)?.textModel)) {
-        const model = ce.modelName(v.codexModel) || presets.codexAccount().codexDefault;
-        if (model === developerModel) {
+      if (key === 'doneCheck' && developer.engine === 'codex' && (isCodex(v) || ce.codexEntry(v)?.textModel)) {
+        const model = resolveCodex(ce.modelName(v.codexModel));
+        if (model && model.toLowerCase() === developer.model?.toLowerCase()) {
           out.push(`${PREFIX} jobs.doneCheck resolves to ${model}, the developer's Codex model — the done check would grade work from its own model. Your setting stands.`);
         }
       }
@@ -203,8 +211,8 @@ function checkJobs(jobs, cfg, preset) {
     if (!f) { out.push(valueLine(key, v)); continue; }
     if (NOT_A_CHECKER.includes(f) && CHECKER_JOBS.includes(key)) {
       out.push(`${PREFIX} jobs.${key} is ${f}, which is not a checker — the spawn reads it as unset.`);
-    } else if (key === 'doneCheck' && !preset.seats.developer
-      && family(resolveModel('developer', cfg, preset)) === f && f !== presetDoneCheckFamily(preset)) {
+    } else if (key === 'doneCheck' && developer.engine !== 'codex'
+      && family(developer.model) === f && f !== presetDoneCheckFamily(preset)) {
       out.push(`${PREFIX} jobs.doneCheck is ${f}, the developer's family — the done check would grade work from its own family; your setting stands.`);
     }
   }
@@ -254,28 +262,37 @@ process.stdin.on('end', () => {
     const cfg = JSON.parse(fs.readFileSync(abs, 'utf8'));
     const resolved = presets.resolvePreset({ config: cfg, env: process.env });
     const preset = { name: resolved.preset, seats: resolved.seats };
+    let account;
+    const resolveCodex = (name) => {
+      account ??= presets.codexAccount();
+      if (!name || name === 'codex') return account.codexDefault || '';
+      return presets.resolveCodexModel(name, account.codexModels);
+    };
+    const developer = resolveSeat('developer', cfg, preset, resolveCodex);
     const NEVER_SUGGESTED = presets.neverSuggested(preset.name);
     const neverText = NEVER_SUGGESTED.join(', ');
     const notCheckerText = NOT_A_CHECKER.join(', ');
 
     const ranking = Array.isArray(cfg.modelRanking) && cfg.modelRanking.length
-      ? cfg.modelRanking.map((r) => String(r).toLowerCase())
+      ? cfg.modelRanking.map((r) => String(r).trim().toLowerCase())
       : DEFAULT_RANKING;
 
     const out = [];
     for (const [producer, checker] of PAIRS) {
-      const ps = resolveSeat(producer, cfg, preset);
-      const cs = resolveSeat(checker, cfg, preset);
-      const pm = ps.model;
-      const cm = cs.model;
-      if (!pm || !cm || ps.engine !== cs.engine || family(pm) !== family(cm)) continue;
+      const ps = producer === 'developer' ? developer : resolveSeat(producer, cfg, preset, resolveCodex);
+      const cs = resolveSeat(checker, cfg, preset, resolveCodex);
+      const codex = ps.engine === 'codex' || cs.engine === 'codex';
+      const pf = collisionModel(ps, codex);
+      if (!pf || pf !== collisionModel(cs, codex)) continue;
       if (ps.from === 'preset' && cs.from === 'preset') continue;
-      const pf = family(pm);
       // The LAST eligible entry — the cheapest. A suggestion only: the reader-pair list picks every
       // checker at spawn and never reads the ranking (`agents-workflow.md` § Critic rounds).
       const eligible = ranking.filter((r) => {
         const f = family(r);
-        return f !== '' && f !== pf && !NEVER_SUGGESTED.includes(f) && !NOT_A_CHECKER.includes(f);
+        if (!f || f === pf || NEVER_SUGGESTED.includes(f) || NOT_A_CHECKER.includes(f)) return false;
+        if (r !== 'codex' && presets.resolveCodexModel(r) !== null) return true;
+        const model = resolveCodex(r);
+        return Boolean(model && model.toLowerCase() !== pf);
       });
       const alternate = eligible.length ? eligible[eligible.length - 1] : '';
       out.push(alternate
@@ -296,7 +313,7 @@ process.stdin.on('end', () => {
       if (i.key.startsWith('lists.')) out.push(`${PREFIX} ${show(i.key)} is ${show(i.value)} — ${i.why}.`);
       else if (i.why) out.push(`${PREFIX} ${i.key} is a Codex entry, but ${i.why} — the ${i.key} runs on the model it has without it.`);
     }
-    if (isObject(cfg.jobs)) out.push(...checkJobs(cfg.jobs, cfg, preset));
+    if (isObject(cfg.jobs)) out.push(...checkJobs(cfg.jobs, developer, preset, resolveCodex));
     if (isObject(cfg.codex)) out.push(...checkCodex(cfg.codex));
     // `in` throws on a scalar config, which would silence the collision lines already gathered.
     if (isObject(cfg) && 'fullChecks' in cfg && !isPatternList(cfg.fullChecks)) {
