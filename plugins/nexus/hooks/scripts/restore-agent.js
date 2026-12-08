@@ -13,7 +13,7 @@
  * Entries whose session has ended are pruned on every run (lib/persona-record.js).
  *
  * Every run also keeps the plugin's session-state folders (`.claude/pipeline-state/`,
- * `.claude/approval-scope/`) out of git through the repository's shared exclude file
+ * `.claude/approval-scope/`, `.claude/compact-reread/`) out of git through the repository's shared exclude file
  * (lib/exclude-local-state.js): no extra process, nothing printed.
  *
  * The role file is found wherever its plugin is installed (lib/plugin-root.js): a record naming its
@@ -47,6 +47,7 @@ const { readRegistry, prune, writeRegistry } = require('./lib/persona-record');
 const { findAgent } = require('./lib/plugin-root');
 const { readOwnerAway } = require('./lib/read-owner-away');
 const { excludeLocalState } = require('./lib/exclude-local-state');
+const { arm } = require('./lib/compact-reread');
 
 // Two numbers, one concept — same shape as inject-rules.js. The platform caps a hook's output,
 // additionalContext included, at PLATFORM_CAP chars. The DETERMINISTIC per-role gate lives in
@@ -78,8 +79,9 @@ const stopText = (agent, command) =>
 let raw = '';
 process.stdin.on('data', (c) => (raw += c));
 process.stdin.on('end', () => {
-  let sid = '', source = '', evtCwd = '';
-  try { const e = JSON.parse(raw || '{}'); sid = e.session_id || ''; source = e.source || ''; evtCwd = e.cwd || ''; } catch { /* ignore */ }
+  let event = {};
+  try { event = JSON.parse(raw || '{}') || {}; } catch { /* ignore */ }
+  const { session_id: sid = '', source = '', cwd: evtCwd = '' } = event;
 
   // Same root chain as register-persona.js — the hook process's own cwd may differ from the event's.
   const root = process.env.CLAUDE_PROJECT_DIR || evtCwd || process.cwd();
@@ -93,16 +95,18 @@ process.stdin.on('end', () => {
 
   // Restore ONLY on compact.
   if (source !== 'compact' || !sid) process.exit(0);
-  const entry = reg[sid] || {};
+  const registered = reg[sid];
+  const entry = (registered?.rereadPrompt ? registered.rereadPrompt.confirmedPersona : registered) || {};
   const agent = entry.agent;
   const recorded = typeof entry.plugin === 'string' && PLUGIN.test(entry.plugin) ? entry.plugin : null;
-  if (typeof agent !== 'string' || !ROLE.test(agent)) process.exit(0);
-  const found = findAgent(agent, { plugin: recorded, root });
-  if (!found && !recorded) process.exit(0);
+  const hasRole = typeof agent === 'string' && ROLE.test(agent);
+  const found = hasRole ? findAgent(agent, { plugin: recorded, root }) : null;
+  const meta = found ? readAgentMeta(found.file) : { found: false, description: null };
+  arm(root, event, meta.found ? found.file : null);
+  if (!hasRole || (!found && !recorded)) process.exit(0);
 
   const plugin = found ? found.plugin : recorded;
   const command = `/${plugin}:${agent}`;
-  const meta = found ? readAgentMeta(found.file) : { found: false, description: null };
   const unattended = entry.unattended === true || readOwnerAway(sid, root);
   const context = meta.found
     ? `Active persona: ${agent}. You are operating as the ${agent} agent for this session.` +

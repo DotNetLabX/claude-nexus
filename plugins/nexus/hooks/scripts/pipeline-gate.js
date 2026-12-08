@@ -12,8 +12,7 @@
  *      answering the developer's Phase-1 questions may amend the plan.
  *   2) Verdict integrity. A review.md written with an APPROVED verdict while it still lists
  *      an unresolved CRITICAL or HIGH finding is an invalid verdict. Blocked.
- *   4) Test evidence before the merge (F81, ADR-96). A summary.md's existence means "the pipeline
- *      completed". When the repo DECLARED a full suite (.claude/verify.json → roles.full), that suite runs
+ *   4) Test evidence before the merge (F81, ADR-96). The closing commit carrying summary.md records completion. When the repo DECLARED a full suite (.claude/verify.json → roles.full), that suite runs
  *      once on the default branch after the merge where the repo's switch `features.fullSuite` is on and
  *      the catalogue answer at the close is to run it. CI and publish cover a skipped run. Either way the close owes the
  *      evidence a merge needs: every
@@ -127,7 +126,7 @@
  *      `Write` of a docs/specs/{slug}/delivery/summary.md (a nested issue's included) whose content
  *      holds no line beginning `Mode: ` is Blocked; the deny names the summary-format grammar. Only a
  *      `Write` is judged: an `Edit` or `MultiEdit` carries part of the file, and every close writes the
- *      summary whole. It runs last among the summary invariants — (9) after (4)–(7), (11) and (12) — so a
+ *      summary whole. It runs last among the summary invariants — (9) after (4)–(7) and (11)–(13) — so a
  *      write another one refuses keeps that refusal. Foreground writers only, as (4)–(7).
  *  10) Spec sources (ADR-161). Every business rule of a spec names its source, and a rule a writer or a
  *      reviewer added keeps the spec from Ready until the owner keeps it. A `Write`, `Edit` or
@@ -155,7 +154,7 @@
  *      allows — a repo without the mining plugin writes none. A record that cannot be read or parsed allows,
  *      with one stderr line; the close's own item still lists its groups. The deny names each open group
  *      and its file, the commands that fill it, and the hand disposition a record left without the plugin
- *      takes (`"result": "stale"` with a `why`). It runs after (7) and before (9).
+ *      takes (`"result": "stale"` with a `why`). It runs after (7) and before (12).
  *  12) Rule check. A feature with a rule list closes only once its rule check is in (the close gate's
  *      item 1). A foreground `Write`, `Edit` or `MultiEdit` of a `docs/specs/{slug}/delivery/summary.md`
  *      (a nested issue's included) is Blocked while the feature folder above it has a rule list — the
@@ -165,7 +164,14 @@
  *      `*Status: COMPLETE — not run, mining skills not installed*`, so this check reads no install state.
  *      The resolution runs only here, after the cheaper summary checks; a pinned feature's may fetch the
  *      pinned commit (bounded by sdd-read.js). Every error, an unresolvable pin and a feature with no rule
- *      list allow. It runs after (11) and before (9).
+ *      list allow. It runs after (11) and before (13).
+ *  13) Purpose result. A foreground `Write` of a `docs/specs/{slug}/delivery/summary.md` (including
+ *      a nested issue) for a purpose-bearing plan must match the newest purpose-check.md block beside it.
+ *      An unreadable plan blocks the write. When the session is marked owner-away, a miss needs the
+ *      owner's explicit acceptance in the questions.md entry named by that block. The same validator
+ *      runs before the record and backlog stages and at the closing commit in `close-run.js after`.
+ *      It runs after (12)
+ *      and before (9).
  *
  * REMOVED — invariant (3), state-file integrity (blocking a pipeline subagent's write to
  * the phase token): the only callers it could ATTRIBUTE (data.agent_id is present
@@ -226,6 +232,7 @@ const { isNonRegistry } = require('./lib/registry-stamp');
 const { checkSpec, readCommitted, isReady } = require('./lib/spec-sources');
 const { resolveFeature } = require('./sdd-read');
 const { isSpawned } = require('./lib/is-spawned');
+const { purposeDenial } = require('./lib/summary-purpose');
 const { readRoundToken } = require('./lib/round-token');
 
 // The calibration script, addressed from this file. `hooks/` and `skills/` are siblings under the
@@ -382,6 +389,12 @@ function gate(input) {
   if (summaryMatch && !isSpawned(data)) {
     const reason = missingRuleCheck(path.resolve(root, fp), feature);
     if (reason) return deny('12', reason);
+  }
+
+  if (summaryMatch && !isSpawned(data) && tool === 'Write') {
+    const delivery = path.dirname(path.resolve(root, fp));
+    const reason = purposeDenial({ delivery, summary: ti.content, root, session: data.session_id });
+    if (reason) return deny('13', `summary.md for ${feature}: ${reason}.`);
   }
 
   // (9) Summary mode line: a whole-file Write of summary.md carries a line beginning `Mode: `.

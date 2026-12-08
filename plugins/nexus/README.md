@@ -81,6 +81,7 @@ Most features here ship switched off. The `features` object in the project's `.c
 | Switch | What it turns on | Default |
 |--------|------------------|---------|
 | `planCutCandidates` | The architect marks the parts of a plan that could be deferred, both plan reviewers judge each one, and you keep or defer each at plan approval; a deferred part becomes a backlog row. | off |
+| `compactReadGuard` | After a compact restores a main-session persona, Nexus privately reminds the agent which page of its role to read next. Reminders end when the role has been read or after 20 reminders. Tool calls continue normally. | off |
 | `flowAtlas` | Agents may use `docs/flow-atlas/` as one of the repo's maps when the switch is on. The skill that builds the atlas checks the same switch. Off, agents skip the folder and nothing builds it. | off |
 | `skillsPerStep` | The architect names every pattern skill a plan step touches, not only one; the developer opens each, the plan critic checks each step's files against the skills, and the code reviewer checks each step's code against the skills it names. | off |
 | `pullRequests` | A feature finished on its own branch asks one question at the end: open a pull request on GitHub, or merge now. The pull request carries the run's code review, the run ends there, and nothing merges until a person says so. Off — or with no GitHub remote or no signed-in `gh` — the close asks about the merge alone. | off |

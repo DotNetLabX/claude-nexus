@@ -67,7 +67,7 @@ All notable changes to the `nexus-cpp` plugin.
   (`compile_commands.json` via Ninja, GraphML + JSON model output, context-radius and path/regex
   filters that exclude god nodes at extraction time); **CodeQL** flagged licence-barred for private
   repos; **Joern** as the zero-build fallback when no compilation database can be produced. The SDK
-  research entry (`docs/kb/research/cpp-code-graph-tooling.md`, omnivision repo) is cited as
+  research entry (`docs/kb/research/cpp-code-graph-tooling.md`, in the SDK repo) is cited as
   provenance only.
   - skill change (mine-verify-cover-cpp)
 
@@ -121,5 +121,5 @@ Initial release. C/C++ stack adapter for the nexus `mine-verify-cover` method.
 - Consumes mull's mutation-testing-elements JSON **as-is** (same schema family as Stryker — no translation).
 - Bakes in the proven lessons: `--wrap=exit` for `exit()`/`abort()` masking, header-only template mutation,
   the void-call equivalent-mutant filter, and "assert structural invariants, not hand-computed values."
-- Proven end-to-end on the omnivision SDK: Hungarian (64%, `exit()`-masking ceiling) and Levenshtein
+- Proven end-to-end on a production C++ computer-vision SDK: Hungarian (64%, `exit()`-masking ceiling) and Levenshtein
   (96% green cert). Grounding: nexus dev-repo `docs/specs/adhoc-MineVerifyCppProbe` + `-CppAdapter`.

@@ -1,6 +1,6 @@
 # Knowledge Base Navigation
 
-> Read when: answering a domain, analytics or feature question, or changing behaviour, in a project with a KB, rule registries or code maps.
+> Read when: deciding removals or replacements, or for domain, analytics or feature questions or behavior changes with KB, rules or maps.
 
 ## Reading order
 
@@ -14,6 +14,68 @@ For any question about how the code behaves:
    configuration for the exceptions, conditions and settings that change it. Where they disagree, the code wins.
 
 One map has a switch: the flow atlas is `docs/flow-atlas/`, only where it exists and `.claude/nexus-agents.json` sets `features.flowAtlas` to `true`; otherwise skip it.
+
+## Parts being removed
+
+Write one line per part in the tracked module notes agents read first for it. If those notes are missing,
+untracked or under `docs/specs/`, use the tracked architecture doc outside that folder, then the tracked root
+`CLAUDE.md` if no such doc exists.
+
+`Being removed: {part} — why: {where the decision is} — removal: {id}`
+
+Name the part in words. The two pointers lead to the decision's lasting home and the removal's backlog row or
+tracker key. If the decision moves, update the pointer in the same commit.
+Follow them and read the code as it stands when judging what builds on the part. Keep file lists out of the tag.
+
+The writer names the decision, exact tag edit and any local removal row in the hand-back. The coordinator keeps
+them together in the planning commit and transfer (→ agents-workflow.md § Branch Pre-Flight & Default-Branch Resolution).
+Reuse an existing removal row or tracker key. For new backlog work, propose the next free id through `slug confirmation` with the
+owner present and take it as proposed with the owner away. Where the repo keeps no backlog, use the tracker key
+the owner gives.
+The removal feature deletes every tag naming it. Its plan lists each tag file in the cleanup step's `Files:`
+and declares `Delete the tag for {part}` in a standalone paragraph or list item outside code. Match the whole part
+name ignoring case. Treat trailing punctuation as sentence punctuation only if there is no exact match and
+ignoring it identifies one part in the file. A recorded reversal deletes its tag too.
+
+Run the tag search from the repository root over tracked and unignored untracked files. Search at the start of
+each line, allowing indentation and list or quote markers. Use this search for each plan or code review.
+
+```sh
+tag_pattern='^[[:blank:]]*((>|[-+*][[:blank:]]+|[0-9]+[.)][[:blank:]]+)[[:blank:]]*)*Being removed:'
+git -c submodule.recurse=false grep --full-name --no-color --no-heading --no-column -n -I -E -e "$tag_pattern" -- . ':(exclude)docs/specs/**'
+git -c submodule.recurse=false grep --untracked --exclude-standard --full-name --no-color --no-heading --no-column -n -I -E -e "$tag_pattern" -- . ':(exclude)docs/specs/**'
+```
+
+Combine both passes, counting each matching line once. Ignore the template with three bare placeholder fields.
+
+For code review, resolve the actual default branch from the remote's HEAD, then the configured `defaultBranch`,
+then `main` (→ agents-workflow.md § Branch Pre-Flight & Default-Branch Resolution). Skip the stack base in
+`.claude/.base-branch`. Before each code review, the coordinator fetches that branch when the repo has a remote
+and gives every reader the fetched tip's commit SHA in the brief, or reports that the fetch failed. In a repo
+without a remote, give the local default-branch tip's SHA if it exists. Search the named SHA and the local
+default-branch tip if it differs. A failed fetch, missing SHA in a repo with a remote, or unreachable named
+commit makes the scan incomplete even if a cached ref can be searched.
+
+```sh
+git -c submodule.recurse=false grep --full-name --no-color --no-heading --no-column -n -I -E -e "$tag_pattern" '{default branch tip SHA}' -- . ':(exclude)docs/specs/**'
+```
+
+Read the original text of any tag the feature diff deletes or changes, including in deleted or renamed files.
+Use those tags and tags from the default branch alongside the worktree search to check the changed code.
+Verify that a disappearing tag's part was removed by its removal feature, that the tag moved with the part,
+or that the change records a reversal.
+
+For every reader, exit 1 with no diagnostic about unreadable files or an incomplete scan means no matches.
+A timeout, another nonzero exit, or a diagnostic that a directory could not be opened or files were skipped or
+unreadable means the scan is incomplete. A warning about access to an ignore file alone does not count.
+Retry the incomplete part once. If it still cannot finish, report a finding and retain any complete results.
+
+The plan check lists each tag on every plan write and reports a missing
+cleanup declaration in the removal's own plan. Account for each inventory line in the plan's `## Plan check` by
+writing `no step builds on it` or naming the step with the `Builds on` row. With the owner present, each step
+that builds on a tagged part gets that row. With the owner away or when the owner drops the row, plan the
+intended path and build it where needed, in build slices where large. In either case, if the plan builds part
+of the removal, add `**Overlaps removal:** {id} — {what this plan builds of it}` to its header for the close.
 
 ## Known sources
 

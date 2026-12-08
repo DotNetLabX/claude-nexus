@@ -6,12 +6,12 @@
   - plugin.json metadata change
 
 ## [2.1.13] — 2026-11-24
-- the module and service guides (`create-module-claude-md`, `create-service-claude-md`) are no longer person-only: the architect runs them while planning, before the plan is written, so a feature that adds a module or service builds from `create-module` / `create-service` with no stop for the owner; the axis confirmation stays a planning question, and with the owner away the values go on the run's list (knowledge-gateway feedback, adhoc-ModuleGuideAtPlanTime)
+- the module and service guides (`create-module-claude-md`, `create-service-claude-md`) are no longer person-only: the architect runs them while planning, before the plan is written, so a feature that adds a module or service builds from `create-module` / `create-service` with no stop for the owner; the axis confirmation stays a planning question, and with the owner away the values go on the run's list (consuming-repo feedback, adhoc-ModuleGuideAtPlanTime)
   - skill change (create-module-claude-md)
   - skill change (create-service-claude-md)
   - skill change (system-design)
-  - estate raise: plugins/nexus-dotnet/skills/create-module-claude-md/SKILL.md 4584→5090 B — adhoc-ModuleGuideAtPlanTime: the module and service guides run while the architect plans, confirmed with the owner there, and with the owner away their values go on the run's list (knowledge-gateway feedback)
-  - estate raise: plugins/nexus-dotnet/skills/create-service-claude-md/SKILL.md 4236→4637 B — adhoc-ModuleGuideAtPlanTime: the module and service guides run while the architect plans, confirmed with the owner there, and with the owner away their values go on the run's list (knowledge-gateway feedback)
+  - estate raise: plugins/nexus-dotnet/skills/create-module-claude-md/SKILL.md 4584→5090 B — adhoc-ModuleGuideAtPlanTime: the module and service guides run while the architect plans, confirmed with the owner there, and with the owner away their values go on the run's list (consuming-repo feedback)
+  - estate raise: plugins/nexus-dotnet/skills/create-service-claude-md/SKILL.md 4236→4637 B — adhoc-ModuleGuideAtPlanTime: the module and service guides run while the architect plans, confirmed with the owner there, and with the owner away their values go on the run's list (consuming-repo feedback)
 
 ## [2.1.12] — 2026-11-13
 - PATCH bump.
@@ -197,7 +197,7 @@
 ## [2.0.13] — 2026-10-27
 - A module shows only its contract: the types its callers use are public, everything else `internal`, so no caller
   reaches its internals; its own projects and its test project may be its friends. A service stays public
-  throughout. The Component scaffold's implementation class is `internal` (knowledge-gateway feedback, owner).
+  throughout. The Component scaffold's implementation class is `internal` (consuming-repo feedback, owner).
 - PATCH bump.
   - plugin payload (conventions/csharp.md)
   - skill change (create-building-blocks-package)
@@ -211,7 +211,7 @@
   consumers: a business module is referenced directly; a dependency split is named as the one other reason for a
   separate project; integration-event and gRPC contracts stay shared projects. The interface rule takes the same
   planned-second case, and the service scaffold and repo template stop giving every module a contracts project
-  (knowledge-gateway feedback).
+  (consuming-repo feedback).
 - PATCH bump.
   - plugin payload (conventions/coding-conventions.md)
   - plugin payload (conventions/csharp.md)
@@ -221,12 +221,12 @@
   - skill change (create-service)
   - skill change (system-design)
   - plugin payload (templates/CLAUDE.md)
-  - estate raise: plugins/nexus-dotnet/skills/create-module-claude-md/SKILL.md 4163→4584 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (knowledge-gateway feedback)
-  - estate raise: plugins/nexus-dotnet/skills/create-module/SKILL.md 6766→7182 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (knowledge-gateway feedback)
-  - estate raise: plugins/nexus-dotnet/skills/create-module/workflows/ScaffoldDomain.md 4048→4053 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (knowledge-gateway feedback)
-  - estate raise: plugins/nexus-dotnet/skills/create-service-claude-md/SKILL.md 3852→4236 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (knowledge-gateway feedback)
-  - estate raise: plugins/nexus-dotnet/skills/create-service/workflows/ScaffoldCsprojFiles.md 4463→4549 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (knowledge-gateway feedback)
-  - estate raise: plugins/nexus-dotnet/skills/system-design/SKILL.md 10711→11095 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (knowledge-gateway feedback)
+  - estate raise: plugins/nexus-dotnet/skills/create-module-claude-md/SKILL.md 4163→4584 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (consuming-repo feedback)
+  - estate raise: plugins/nexus-dotnet/skills/create-module/SKILL.md 6766→7182 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (consuming-repo feedback)
+  - estate raise: plugins/nexus-dotnet/skills/create-module/workflows/ScaffoldDomain.md 4048→4053 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (consuming-repo feedback)
+  - estate raise: plugins/nexus-dotnet/skills/create-service-claude-md/SKILL.md 3852→4236 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (consuming-repo feedback)
+  - estate raise: plugins/nexus-dotnet/skills/create-service/workflows/ScaffoldCsprojFiles.md 4463→4549 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (consuming-repo feedback)
+  - estate raise: plugins/nexus-dotnet/skills/system-design/SKILL.md 10711→11095 B — adhoc-ContractsOnlyForImplementations: a contracts project only for several implementations (consuming-repo feedback)
 
 ## [2.0.11] — 2026-10-26
 - F292: every full run names each failed test and why, for .NET, vitest, Flutter and Node, even when cut; a .NET or Flutter timeout in a test the change did not touch no longer holds the close
@@ -339,7 +339,7 @@
   - estate raise: plugins/nexus-dotnet/skills/frontend-review/SKILL.md 4227→4419 B — F220-ReviewTestRuns: reviewers cite the run record; no rerun after a fix round
 
 ## [2.0.1] — 2026-10-11
-- F219-DotnetSettingsAndCheck — PATCH, from knowledge-gateway's 2.0.0 feedback. In plain words, for a consuming repo:
+- F219-DotnetSettingsAndCheck — PATCH, from a consuming repo's 2.0.0 feedback. In plain words, for a consuming repo:
   - **The conventions check can size the work before you adopt it:** a `report` setting writes totals per check
     (switched-off checks included), counts per project and every finding. A documentation comment now counts once,
     not once per line, and a test method no longer needs the `Async` ending. **Re-copy the template files.**

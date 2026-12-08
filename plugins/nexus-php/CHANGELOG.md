@@ -52,7 +52,7 @@ Initial release. PHP stack adapter for the nexus `mine-verify-cover` method.
 - **Test style:** PHPUnit 12 class tests (`final class XTest extends TestCase`, `#[DataProvider]` boundary
   matrices), Pest-compatible for the consuming repo; eris property tests; assert structural invariants, not
   hand-computed values; the equivalent-mutant filter (`ignoreSourceCodeByRegex` + `expectedSurvivorLines`).
-- Proven end-to-end on the fmcg_platform repo: `CalculateReferencePeriodAction` (89% reachable kill,
+- Proven end-to-end on a production PHP platform: `CalculateReferencePeriodAction` (89% reachable kill,
   refused honestly on a genuine production bug) and `SelectStratifiedSampleAction` (88% reachable kill,
   the unlike-target de-hardcoding proof — zero prompt edits between the two runs). Grounding: nexus dev-repo
   `docs/specs/adhoc-MineVerifyPhpAdapter` + `docs/kb/research/php-mutation-and-test-tooling.md`.

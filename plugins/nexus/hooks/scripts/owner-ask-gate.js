@@ -214,9 +214,12 @@ const PROPOSED_NAME_RE = /\b(?:[FB]\d{1,4}|[A-Z]{2,10}-\d+)(?:-[A-Za-z][A-Za-z0-
 // fix itself.
 const AWAY_REASON =
   'the owner is away for this run, so no question is asked. If the run was declared in the owner\'s ' +
-  'words and the owner has written since, the run has ended: write `off` to `.owner-away` in the ' +
-  'session scratchpad, then ask again. Otherwise put the point on the list and continue — take the ' +
-  'answer the open-point table gives, and let only a stop rule the owner named hold its part ' +
+  'words and the owner has written since without declaring it again, the run has ended: write `off` to ' +
+  '`.owner-away` with the Write tool in the session scratchpad, or at `.claude/.owner-away` in the working ' +
+  'folder if the session has no scratchpad. Read the file first if it already exists. Then ask again. ' +
+  'Otherwise put the point on the list and continue independent work. ' +
+  'A stop rule the owner named or one of the three choices that wait for the owner holds its part. ' +
+  'For other points take the answer the open-point table gives ' +
   '(agents-workflow.md § Owner-away runs).';
 
 const GEAR_ROWS = new Map(gears.ROWS.filter((r) => r.catalogue).map((r) => [normalizeName(r.catalogue), r.row]));

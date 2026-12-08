@@ -2,9 +2,9 @@
 
 > Read when: dispatching a Codex job, or consuming or merging its verdict.
 
-The single authored home of the Codex surfaces. Consuming agent files carry marker-delimited,
-script-generated copies of the sections they need — never a hand-maintained copy. Edit this file;
-the generator propagates it.
+The single authored home of the Codex surfaces. The architect, team lead and PO read the procedure
+here and carry generated limits in their agent files. The learner also carries generated copies
+of the sections it uses. Edit this file to propagate changes to those copies.
 
 ## Availability detection <!-- id: availability -->
 
@@ -41,7 +41,7 @@ that complete run, which may still be `running` when the review starts), the pro
 (the fix developer's, the solo's or the hand-up developer's; `not verified at this round` where it is
 cut or missing), or `undeclared` where the repo declares no `unit` role, so the tied run records nothing. Every reader takes the
 same line and cites it; none re-runs the suite (→ reviewer.md § Fresh Evidence). The skill log, the test-entry log
-and plan conformance are the done check's, which runs beside the review.
+and plan conformance are the done check's, which runs beside the review. The code review's plan check is limited to the removal-tag rider below. Before any code review, including follow-ups, prepare the default-branch tip as the tag rule directs and include it and the search instructions in every reader's brief (→ kb-navigation.md § Parts being removed). Include the plan's `Builds on` rows or `none`.
 
 **Code-review dispatch template:**
 ```
@@ -51,6 +51,8 @@ Plan: docs/specs/{slug}/delivery/plan.md. Implementation record: docs/specs/{slu
 — confirm or refute each row of its Carry-Over Findings table.
 Registries and digests of the touched units: {list | none}.
 Conventions: {docs/conventions/coding-conventions.md and every file it lists | none}. Read them: a change that goes against one is a finding.
+Default branch tip: {fetched commit SHA | fetch failed | local tip SHA or none in a repo without a remote}.
+Removal tags: follow the code-review search in the tag rule using the named tip and tags the diff changes or removes (→ kb-navigation.md § Parts being removed). Treat the scan as incomplete if the remote tip is missing or the named commit is unreachable. Plan Builds on rows: {rows and recorded answers from ## Decisions | none}. Follow the tags' pointers and read the current code. For each changed use of a tagged part, require a recorded owner keep on the row matching its step, part and removal id. Compare the use with the cheaper path described in that row and report any use without a matching keep or outside the approved path. For each disappearing tag, verify the removal feature removed the part, the tag moved with the part, or the decision was reversed on record. Report any failure of that check, any tag the removal feature leaves in place, and any scan still incomplete after the retry.
 Run record: {record path and verdict | running — the gear's complete run, not landed yet | undeclared | the follow-up's producer record, or "not verified at this round"}.
 Read-only run: do not modify any file; this is a review, not a fix.
 On a re-review, a finding the round's `## Fix Round` block lists on a `**Left out:**` line with its reason, below the always-fix line of its fix list's `Bar:` line in review.md, is settled: never raise it again.
@@ -115,9 +117,9 @@ for a spec or plan review, and the consolidation report's round section for a pr
 plus severity-rated findings, the code-review verdict file's grammar), kept distinct from
 `review-codex.md` so a feature with Codex at both seats keeps two separate records.
 
-**Write posture — one rule, and the seat job's exception.**
+**Sandbox and brief requirements.**
 
-**Dispatch READ-ONLY: every Codex job runs through the job helper. Writing seat units and the two sandbox-check jobs use the `workspace-write` box (→ codex-dispatch.md § Seat job). Every other job uses the read-only sandbox and says read-only in its brief, so Codex can never touch the artifact under review.**
+For the sandbox and brief requirements, see the dispatch limits (→ codex-dispatch.md § Codex limits).
 
 **Model and effort at start.** For a resolved slot the dispatcher passes only its `--model`. Pass
 `--model codex` for a bare slot so the helper uses the account default without choosing a list
@@ -155,18 +157,20 @@ and must not attempt to.
 
 `{n}` is the critic round being read; a retry keeps its round. The always-fix line is round n-1's,
 read off the schedule table (→ agents-workflow.md § Critic rounds), as the nexus critic's brief reads it.
+A plan brief's cross-reference line also carries the removal-tag search command (→ kb-navigation.md § Parts being removed). Tell the reader to run it against the review tree, follow each tag's pointers and read the part's current code. Report any step building on a tagged part without a matching `Builds on` row and any live search still incomplete after the retry in the tag rule. In a full read report a tag naming the removal feature without its cleanup declaration and either `this feature removes it` or `tag search did not finish` left standing in `## Plan check`. In a delta read, run the search again for the fold-touched steps and point to the narrow read allowance (→ agents-workflow.md § Critic rounds limits).
+
 A spec or promotion brief leaves both `{Plan review: …}` lines out. A plan brief's conventions line names
 `docs/conventions/coding-conventions.md` and the files it lists, or `none` where the repo has none: Codex reads no
 agent file, so the brief carries the pointer.
 
 ## Time limit and fallback <!-- id: liveness -->
 
-**Every Codex job runs through the Codex job helper, under one time limit.** It is `codex-job.js`:
+Read the hard limits for every Codex job (→ codex-dispatch.md § Codex limits). They cover the helper and sandbox, waiting and deadlines, start refusals and fallback timing, and how to consume and reconcile verdicts.
+
+**The Codex job helper** is `codex-job.js`:
 in the main session it sits in the folder of the fast-profile line of the session-start plugin-paths
 block (its `Codex job helper` line says so); a spawned agent finds it in the scripts folder its spawn
-names. Run every subcommand from the session root. Either shell tool serves. A Codex job sends no
-completion notice to the session, so a turn never ends on one unless a background `wait` or `watch`
-is running for it.
+names. Run every subcommand from the session root. Either shell tool serves.
 
 **The route.** For jobs outside the pipeline seats, `features.codexDirect` set to JSON `true`
 starts Codex directly in a read-only box on Windows with the npm Codex launcher available. Where the
@@ -176,12 +180,8 @@ a settings change. On the plugin route the companion's records are per working d
 why calls from a worktree cannot find a session-root job. The helper supplies the plugin's data
 folder when a shell lacks it, so both shells find the same job.
 
-**The limit** is `codex.timeLimitMinutes` from the repo's agent config, 25 minutes when unset, counted
-from the job's start. A review job with other readers in its round — a spec, plan or promotion review
-with a second reader, or a code review with one — runs to the **later** of that limit and the moment
-the round's last other reader is in; every other job, and every job of a session that started no other
-reader of its round (a spawned agent spawns none), keeps the plain limit. Cutting earlier saves no
-time — the round waits for that reader anyway — and loses the review. Codex at its limit at minute 25
+For the deadline and when a review waits for its other readers, see the timeout rules (→ codex-dispatch.md § Codex limits).
+Cutting earlier saves no time — the round waits for that reader anyway — and loses the review. Codex at its limit at minute 25
 while the second reader runs to minute 31 is collected after minute 31, finished or cut.
 
 **The plugin route's stall check.** The helper reads the job's own log inside and past the limit: 6 minutes with
@@ -225,22 +225,15 @@ with the shell tool's background option, and its turn may end while it runs: the
 the session when the call returns. The helper caps the wait at the deadline itself, so no clock is
 needed; a wait started past the deadline — a job taken up again after it — is the hold's foreground
 call instead (below). A terminal state, `stalled: true` or `deadlinePassed` is handled as above; any other return
-starts the background wait again. A **headless** session — one started with `claude -p`, as a
-campaign's unit and merge sessions are, which ends when its turn ends — and a spawned agent keep the
-foreground calls above, and so does a session that cannot tell which it is. A helper job, a seat job
-and a skill's own job keep the wait their own section or skill names
-(→ codex-dispatch.md § Helper job; → codex-dispatch.md § Seat job). Nothing else the loop decides moves: the
-stall check, the early window, `collect`'s cut at the limit, the `end` line.
+starts the background wait again. For which sessions and jobs use which wait, see the waiting limits (→ codex-dispatch.md § Codex limits).
 
 **A job a later session can find.** Every Codex job of a review round or a done check starts with its
 `--kind` and the label `{slug} {spec-review|plan-review|promotion-review|code-review} round {n}`, or
 `{slug} done-check {k}`, as `--label`; the helper records it in the session root. A spec or plan
 review round's `start` also passes `--record {the absolute path of the feature's review-critic.md}`, the record the
 helper reads to check the round against the critic-round schedule (→ agents-workflow.md § Critic rounds).
-A `start` that returns `refused` is the schedule's stop: the round does not run, no fallback, no retry,
-and it is no job failure — the reason says why, and how an owner-ordered extra round is let through.
-Before a session
-starts the readers of a round whose record is missing, it runs `jobs --label {that label}`:
+For a start refused by the critic-round schedule, see the schedule stop (→ codex-dispatch.md § Codex limits).
+Before a session starts the readers of a round whose record is missing, it runs `jobs --label {that label}`:
 - `none` — the round never started: start it as usual;
 - a job with its id — take up the loop above from where the job stands: `wait`, then `collect`,
   holding for the round's other readers, a read error held to the deadline (a lost job aside), and a
@@ -270,11 +263,11 @@ partial — the whole log on the plugin route, or the last 64 KB of agent messag
 Merge it into the round marked
 `partial — Codex cancelled at the limit`, levelled by that round's cut (a code review's fix-round bar, a
 critic round's action floor), each finding re-verified by the round's
-other readers or the fold like any finding — **and the fallback runs as well.** A cancelled job cannot deliver late, so
-nothing is held open for it. On the plugin route, the helper checks the job's process and on Windows
+other readers or the fold like any finding. Apply the review fallback at the limit (→ codex-dispatch.md § Codex limits).
+A cancelled job cannot deliver late, so nothing is held open for it. On the plugin route, the helper checks the job's process and on Windows
 tries to end its process tree if cancellation fails. On the direct route it asks the box to close.
 If the plugin job is still running or the direct box's closure remains unconfirmed, `collect` returns
-the known state with `cancel failed: {why}` and the partial so far. Keep it the same way, fall back,
+the known state with `cancel failed: {why}` and the partial so far. Apply the same limit handling
 and ignore anything the job delivers later.
 
 **The early window** is the first 6 minutes after the job's start, or its whole limit where
@@ -286,18 +279,15 @@ at all, a lost job aside. The helper sets the flag: the call that first returns 
 `earlyFailure: true` when it saw it inside the window — for a stall, when `collect` saw it before the
 window plus one minute (minute 7 under a limit of 6 minutes or more), so the job wrote nothing after its
 first minute; for a lost job, when the read that found it lost came before that same time, a `watch`
-keeping the flag of its first `wait` that found it lost. The flag on that first call governs, and a later call's reading never
-overrides it; a `stalled` from `wait` is not yet a failure — the failure is `collect`'s. Key the
-fallback on the flag (`earlyFailure: true` → early), never on your own reading of minutes.
+keeping the flag of its first `wait` that found it lost. A `stalled` from `wait` is not yet a failure —
+the failure is `collect`'s. Use the failure classification in the limits (→ codex-dispatch.md § Codex limits).
 
-**The fallback.** A job that is `unavailable`, ends `failed` or `cancelled`, is cut at its limit or by
-the stall check, is still running when `collect` gives up on it, or ends `completed` with no usable
-output — `no verdict returned` for a review or a done check, an empty result for any other job — falls
-back at once: a review by the preset's fallback below, the done check by codex-dispatch.md § Done check, a
-helper job by its job's Claude fallback (→ codex-dispatch.md § Helper job), any other job by its own skill's fallback. A `readError` alone is not a reason to fall back before the
-deadline; a lost job is a job failure and falls back at once, its reason riding the round's `Codex dropped:`
-line as the stall reason does. No question to the owner and no retry first: a retry spends the same wait again. The
-round's header note names the skipped reader and why.
+**The fallback.** Follow the limits for when to fall back (→ codex-dispatch.md § Codex limits).
+Unusable output is `no verdict returned` for a review or a done check, an empty result for any other job.
+A review uses the preset's fallback below, the done check uses codex-dispatch.md § Done check, a helper
+job uses its Claude fallback (→ codex-dispatch.md § Helper job), and any other job uses its own skill's
+fallback. The round's header note names the skipped reader and why. A lost job's reason rides the
+round's `Codex dropped:` line as the stall reason does.
 
 **Under Speed**, a failed or unavailable review job drops the Codex family for this review. The
 dispatcher runs the resolver again with every dropped family, the original picks in order and the round's
@@ -310,7 +300,7 @@ still stops the round with no replacement or family drop.
 | Codex outcome | Seen | Fallback, attended and unattended alike |
 |---|---|---|
 | Codex not available | — | no Codex pair; pair 2 on by the reading rule |
-| job failure | early (`earlyFailure: true`) | the reading rule from pair 2 on, reusing the readers that already ran; the round keeps its own resolved second reader where it has one, never widened by the fallback |
+| job failure | early (`earlyFailure: true`) | unless an eligible seated third reader takes over as below, the reading rule from pair 2 on, reusing the readers that already ran; the round keeps its own resolved second reader where it has one, never widened by the fallback |
 | job failure, or cut at the limit | late (no flag) | the late rule |
 
 The pair order is the preset's (→ pipeline-guardrails.md § Model presets).
@@ -349,16 +339,14 @@ Worked examples:
 3. A repo-set second reader of a held-back family (attended), late → its findings are kept; a fresh main from pair 2 on.
 4. A critic round ≥ 2 (no second reader), late → a fresh main from pair 2 on, alone.
 5. An eligible repo-set second reader of a third family, on a different model from the writer, late → it is promoted.
-6. Early → the first pair from pair 2 on whose main matches no author model. Reuse that main if it already read the round as second reader. Otherwise start it fresh and keep the second reader.
+6. Early, with no eligible seated third reader → the first pair from pair 2 on whose main matches no author model. Reuse that main if it already read the round as second reader. Otherwise start it fresh and keep the second reader.
 
 - A job that never got going, its stall seen by `collect` at about minute 6:10 →
   `earlyFailure` → example 6's outcome.
 - A job that worked to minute 4 and then went quiet, stalled at about minute 10 → no flag → example
   1's outcome.
 
-**The verdict file is the gate's channel.** Codex has no message channel of its own, so its persisted
-file is the only result: a missing file means the gate has not run — never a pass — and the job's
-collected output, never a chat acknowledgement, is what the file is written from.
+Before consuming a verdict, read the record requirement (→ codex-dispatch.md § Codex limits).
 
 ## Helper job <!-- id: helper-job -->
 
@@ -659,8 +647,8 @@ Whoever would have consumed the nexus critic's verdict consumes this one, by the
   rounds and the same floor.
 - **A missing file = the gate has not run** (→ § Time limit and fallback), which also owns recovery.
 
-The dispatch that produces this verdict, and the read-only posture it must carry, are stated once in
-the critic-seat section above.
+The critic-seat dispatch produces this verdict (→ codex-dispatch.md § Critic seat).
+Use the read-only posture specified in the dispatch limits (→ codex-dispatch.md § Codex limits).
 
 ## Merge & fold <!-- id: verdict-merge -->
 
@@ -671,5 +659,34 @@ check's items; dedupe overlaps into a **single** consolidated list and level it 
 list (→ agents-workflow.md § Fix rounds). Its in-bar items form the round's fix list in `review.md`
 (`## Step 2 — Fix list, cycle {N}`, layout per `review-format`), the rest the list's under-bar block —
 the developer reads that list, never the reader files. Codex HIGH/CRITICAL findings block, under the same cycle-cap rules as
-any reader's. Reconcile a verdict conflict between readers (one approves, another does not)
-**finding-by-finding**, never by trusting one wholesale.
+any reader's. Apply the verdict reconciliation rule (→ codex-dispatch.md § Codex limits).
+
+## Codex limits <!-- id: codex-limits -->
+
+- **Dispatch READ-ONLY: every Codex job runs through the job helper. Writing seat units and the two sandbox-check jobs use the `workspace-write` box (→ codex-dispatch.md § Seat job). Every other job uses the read-only sandbox and says read-only in its brief, so Codex can never touch the artifact under review.**
+- **Every Codex job runs through the Codex job helper, under one time limit.**
+- A Codex job sends no completion notice. End the turn while one runs only if its permitted background
+  `wait` or `watch` is running. For a review or done check, only an interactive main session can wait
+  in the background. Spawned, headless and uncertain sessions wait in the foreground. All sessions
+  keep any hold for other readers in the foreground. Helper, seat and skill jobs follow their own wait rules.
+- Use the `deadline` returned by `start`. The usual limit is `codex.timeLimitMinutes` from the repo's
+  agent config, 25 minutes when unset, counted from the job's start. A seat job keeps the deadline for
+  the `limitMinutes` returned by `brief` (→ codex-dispatch.md § Seat job).
+- Only a review with other readers started by the session runs to the **later** of its deadline and
+  the moment the round's last other reader is in. A reader is in when its verdict lands or its stall
+  handling ends, with a fallback reader counting in place of the reader it replaced. A stall goes straight to `collect`.
+- A `start` refused by the critic-round schedule stops the round with no fallback or retry. It is no job
+  failure, and the reason says why and how an owner-ordered extra round is let through. A seat-start
+  refusal takes the Claude fallback under the seat procedure (→ codex-dispatch.md § Seat job).
+- Outside the seat-job procedure, take the job's fallback at once on `unavailable`, failure (including a
+  lost job), cancellation, a limit or stall cut, a job still running when `collect` gives up,
+  or completion without usable output. Never
+  ask the owner or retry first. For a `readError` alone, wait to the deadline. If deadline collection cuts
+  a review or cannot confirm cancellation, keep any partial findings and run the review fallback as a
+  late drop, starting any reader the fallback calls for.
+- When a review fallback depends on early versus late failure, use `earlyFailure: true` from the helper's
+  first failure report as the early signal. A later call or your own reading of minutes never overrides it.
+- **The verdict file is the gate's channel.** Codex has no message channel of its own, so its persisted
+  file is the only result: a missing file means the gate has not run — never a pass — and the job's
+  collected output, never a chat acknowledgement, is what the file is written from.
+- When review verdicts conflict, reconcile them **finding-by-finding**, never by trusting one reader wholesale.

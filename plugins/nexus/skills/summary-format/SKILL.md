@@ -1,13 +1,13 @@
 ---
 name: summary-format
-description: Format spec for docs/specs/{slug}/delivery/summary.md — written by the team lead after approval, or by the standalone architect at the close of an Architect-Led Fast Lane run; its existence means the pipeline completed. Load when closing a pipeline run.
+description: Format spec for docs/specs/{slug}/delivery/summary.md — written by the team lead after approval, or by the standalone architect at the close of an Architect-Led Fast Lane run. The closing commit carrying it records completion. Load when closing a pipeline run.
 ---
 
 # Summary File Format
 
-Written after approval: `docs/specs/{slug}/delivery/summary.md`. Its existence means the pipeline completed successfully. **Producers** (below) covers who writes it.
+Written after approval at the close: `docs/specs/{slug}/delivery/summary.md`. The closing commit records the completed close. **Producers** (below) covers who writes it.
 
-**Producers.** Two: the team lead (pipeline runs), or the standalone architect at the close of an Architect-Led Fast Lane run (`architect.md`) — the lane's mode-scoped ownership exception. **Every** `summary.md` carries one mode line, right under its title: `Mode: team pipeline ({definition})` from the team lead, or `Mode: architect-led fast lane ({level}, {definition})` from the architect, where `{level}` is `light` (the fast lane with its checks turned down, `architect.md`) or `full`, and `{definition}` is `spec`, `bug` or `epic` (the file under `definition/`: `spec.md`, `bug.md` or `epic.md`), else `ADR` (an ADR-collapsed definition), else `plan only`. A summary written before this grammar keeps the line it has. Consumers (the learner-cadence hook, the team-lead idempotency gate) treat both as a completed run — they check the file's existence, not its producer or content — the pipeline gate also requires the mode line at write. A reader of the closed run's record matches the phrase `architect-led fast lane`, so the architect's line always keeps that phrase.
+**Producers.** Two: the team lead (pipeline runs), or the standalone architect at the close of an Architect-Led Fast Lane run (`architect.md`) — the lane's mode-scoped ownership exception. **Every** `summary.md` carries one mode line, right under its title: `Mode: team pipeline ({definition})` from the team lead, or `Mode: architect-led fast lane ({level}, {definition})` from the architect, where `{level}` is `light` (the fast lane with its checks turned down, `architect.md`) or `full`, and `{definition}` is `spec`, `bug` or `epic` (the file under `definition/`: `spec.md`, `bug.md` or `epic.md`), else `ADR` (an ADR-collapsed definition), else `plan only`. A summary written before this grammar keeps the line it has. The learner-cadence hook reads the file's existence. The team lead checks for the closing commit before treating the run as done. The pipeline gate requires the mode line on a whole-file write. A reader of the closed run's record matches the phrase `architect-led fast lane`, so the architect's line always keeps that phrase.
 
 **The `**Full suite:**` line is required in EVERY summary.md** — including one for a repo that
 declares no suite, where it reads `undeclared`. An absent line and a disclosed absence are different
@@ -65,12 +65,13 @@ inserted above it.
 Mode: team pipeline ({definition}) | architect-led fast lane ({level}, {definition})
 Gear: {gear} — {campaign | switch | repo | profile} | none — at the spec review: {gear | none}, only where it differed
 
-## Status: COMPLETE
+## Status: COMPLETE{purpose result suffix, when the plan has a Purpose line}
 
 ## What Was Built
 - [1-3 sentence description of the feature/change]
 
 ## Key Outcomes
+- **Purpose:** {paired result and evidence, when the plan has a Purpose line}
 - [Files created/modified count]
 - [Build status]
 - **Full suite:** after the merge | not run — features.fullSuite off | not run — {why} | undeclared — before it: tied {pass} · premerge {pass | undeclared}{ | complete {pass} ({slug})}
@@ -94,6 +95,16 @@ Gear: {gear} — {campaign | switch | repo | profile} | none — at the spec rev
 - **Blocking, open:** {the backlog rows a close left at the fix-round limit, and those a red at a test stage's two passes left (with the summary gate's waiver line, verbatim), one per line, `{row id | no backlog} — [LEVEL] title`, a CRITICAL first} | none
 - **Decision review:** {file} — {cards} cards, {shortList} in the short list | not written — {why} — owner-away runs only
 ```
+
+When the plan has a `**Purpose:**` line, use the measurement and usability in the newest block of `delivery/purpose-check.md` (`team-lead.md` § Close Gate, item 12). Pair exactly one Status heading with the first Key Outcomes bullet:
+
+| Status heading | First Key Outcomes bullet |
+|----------------|---------------------------|
+| `## Status: COMPLETE — usable` | `- **Purpose:** met — {evidence}` |
+| `## Status: COMPLETE — built, not usable yet: needs {part or step}, {where it is done}` | `- **Purpose:** met, not usable yet — needs {part or step and evidence}` or `- **Purpose:** not measurable before the merge — needs {part or step and evidence}` |
+| `## Status: COMPLETE — purpose missed, closed on the owner's word ({date})` | `- **Purpose:** missed — {evidence}` |
+
+Use `usable` when the purpose measurement passed and nothing is missing. A passing measurement with a missing outside part after `Continue as is` uses `built, not usable yet` and names the part. A measured miss takes precedence and needs the owner's `Close as missed` choice. Use the date of the answer in `YYYY-MM-DD` form. `pipeline-gate.js` checks the result on a whole-file write, and `close-run.js after` checks the final summary. For a plan without the line, use the plain `## Status: COMPLETE` heading and omit the purpose bullet.
 
 **The `**Decision review:**` line** appears only on a run the owner left (→ agents-workflow.md § Owner-away runs), from a team lead's or an architect's close; an attended run and a campaign unit omit it. It is added after the rest of the file is written, once `decision-review.js` has run (`team-lead.md` § Close Gate, the decision-review item): `{file}`, `{cards}` and `{shortList}` are copied from the JSON it prints — the file it wrote, the decisions shown as cards, and those with no recorded alternative listed one line each. Where the program could not be run or printed `ok: false`, the line reads `not written — {why}`, its error or the reason; it never blocks the close.
 

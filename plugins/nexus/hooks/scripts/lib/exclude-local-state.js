@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const LOCAL_STATE = ['.claude/pipeline-state/', '.claude/approval-scope/'];
+const LOCAL_STATE = ['.claude/pipeline-state/', '.claude/approval-scope/', '.claude/compact-reread/'];
 
 function commonGitDir(root) {
   const entry = path.join(root, '.git');

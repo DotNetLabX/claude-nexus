@@ -25,9 +25,10 @@
  */
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const { isSpawned } = require('./lib/is-spawned');
 
-const ROLE = /^[a-z][a-z-]{1,30}$/;
 const COMMAND = /^\/(?:([a-z0-9][a-z0-9._-]*):)?([a-z][a-z-]{1,30})(?=\s|$)/;
 const NEW_SESSION_NOTICE = 'This session was recorded as the architect and now takes the team lead\'s role, so it carries '
   + 'its whole conversation into every later call. A full-team build costs less from a new session: offer the owner a '
@@ -51,7 +52,8 @@ function run() {
   // agent_type but no agent_id, and registers like any main session.
   if (isSpawned(evt) || !evt.session_id) return;
 
-  const isPrompt = evt.hook_event_name === 'UserPromptSubmit' || typeof evt.prompt === 'string';
+  const root = process.env.CLAUDE_PROJECT_DIR || evt.cwd || process.cwd();
+  const isPrompt = evt.hook_event_name === 'UserPromptSubmit' || (!evt.hook_event_name && typeof evt.prompt === 'string');
   if (isPrompt) {
     const text = String(evt.prompt || '').trimStart();
     if (!text.startsWith('/')) return;
@@ -59,7 +61,7 @@ function run() {
     if (!m) return;
     const unattended = text.includes('[UNATTENDED]');
     let planner = false;
-    record(evt, (prev, ctx) => {
+    record(evt, root, (prev, ctx) => {
       const found = ctx.findAgent(m[2], { plugin: m[1] || null, root: ctx.root });
       if (!found) return prev;
       planner = m[2] === 'team-lead' && !unattended && !!prev && prev.agent === 'architect' && !prev.unattended;
@@ -68,21 +70,18 @@ function run() {
         ...(unattended ? { unattended: true } : {}),
         ...transcriptOf(evt),
       };
-    });
+    }, true);
     if (planner) process.stdout.write(JSON.stringify({
       hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: NEW_SESSION_NOTICE },
     }));
     return;
   }
 
-  const ti = evt.tool_input || {};
-  const fp = String(ti.file_path || '').replace(/\\/g, '/');
-  if (!fp.endsWith('.current-agent')) return;
-  // Write carries `content`; Edit carries `new_string` (the file usually pre-exists from an
-  // earlier session, so the model may legitimately Edit it — the hook matcher covers both).
-  const agent = String(ti.content != null ? ti.content : (ti.new_string != null ? ti.new_string : '')).trim();
-  if (!ROLE.test(agent)) return;
-  record(evt, (prev, ctx) => {
+  if (evt.hook_event_name && evt.hook_event_name !== 'PostToolUse') return;
+  const { markerRole } = require('./lib/persona-marker');
+  const agent = markerRole(root, evt);
+  if (!agent) return;
+  record(evt, root, (prev, ctx) => {
     if (prev && prev.agent === agent) {
       const plugin = prev.plugin ? {} : pluginOf(ctx, agent);
       return { ...prev, ...plugin, ...(prev.transcript ? {} : transcriptOf(evt)) };
@@ -100,17 +99,46 @@ function pluginOf(ctx, agent) {
   return found ? { plugin: found.plugin } : {};
 }
 
+function hasPersonaCommand(base, agent) {
+  try { return !!base && fs.statSync(path.join(base, 'commands', `${agent}.md`)).isFile(); }
+  catch { return false; }
+}
+
 // Loads the registry, prunes it, and stores what `next` returns for this session (unchanged when it
 // returns the previous entry). Libraries load here, after the cheap exits above.
-function record(evt, next) {
+function record(evt, root, next, isPrompt = false) {
   const { readRegistry, prune, writeRegistry } = require('./lib/persona-record');
-  const { findAgent } = require('./lib/plugin-root');
-  const root = process.env.CLAUDE_PROJECT_DIR || evt.cwd || process.cwd();
+  const { findAgent, pluginRoot } = require('./lib/plugin-root');
   const reg = readRegistry(root);
   const pruned = prune(reg);
   const prev = reg[evt.session_id];
   const entry = next(prev, { root, findAgent });
-  if (entry === prev && !pruned) return;
-  if (entry !== prev) reg[evt.session_id] = { ...entry, ts: Date.now() };
+  if (entry === prev) {
+    if (pruned) writeRegistry(root, reg);
+    return;
+  }
+
+  const reread = require('./lib/compact-reread');
+  const pending = reread.readState(root, evt.session_id);
+  delete entry.rereadPrompt;
+  delete entry.rereadCompleted;
+  if (isPrompt && (pending || prev?.rereadPrompt || reread.enabled(root))) {
+    const confirmed = prev?.rereadPrompt ? prev.rereadPrompt.confirmedPersona : prev;
+    const { agent, plugin, unattended } = confirmed || {};
+    entry.rereadPrompt = { confirmedPersona: agent ? { agent, plugin, unattended } : null };
+    if (pending) {
+      entry.rereadPrompt.compact = pending.compact;
+      entry.rereadPrompt.hasCommand = hasPersonaCommand(pluginRoot(entry.plugin, root), entry.agent);
+    }
+  }
+  if (pending) {
+    const { compact, file } = pending;
+    const confirmed = !isPrompt && (entry.agent !== path.basename(file, '.md') || reread.isPendingRerun(prev, entry.agent, compact));
+    if (confirmed || prev?.rereadCompleted === compact) entry.rereadCompleted = compact;
+  }
+  reg[evt.session_id] = { ...entry, ts: Date.now() };
   writeRegistry(root, reg);
+  if (!isPrompt && pending && entry.rereadCompleted === pending.compact) {
+    reread.updateState(root, evt.session_id, pending.compact, () => null);
+  }
 }

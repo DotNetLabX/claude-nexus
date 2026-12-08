@@ -1,5 +1,69 @@
 # nexus — Changelog
 
+## [2.4.185] — 2026-12-07
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - rule (always-on prohibitions envelope — injected every session)
+  - skill change (create-implementation-plan)
+  - skill change (questions-format)
+  - skill change (summary-format)
+  - estate raise: plugins/nexus/agents/architect.md 224564→226531 B — F533-UsableWork: purpose line, close purpose check and its record, usable-when ask, three owner-away choices (owner rulings 2026-12-07)
+  - estate raise: plugins/nexus/agents/solo.md 42134→42521 B — F533-UsableWork: purpose line, close purpose check and its record, usable-when ask, three owner-away choices (owner rulings 2026-12-07)
+  - estate raise: plugins/nexus/agents/team-lead.md 223828→227724 B — F533-UsableWork: purpose line, close purpose check and its record, usable-when ask, three owner-away choices (owner rulings 2026-12-07)
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 144138→146613 B — F533-UsableWork: purpose line, close purpose check and its record, usable-when ask, three owner-away choices (owner rulings 2026-12-07)
+  - estate raise: plugins/nexus/rules/prohibitions/prohibitions.md 4033→4092 B — F533-UsableWork: purpose line, close purpose check and its record, usable-when ask, three owner-away choices (owner rulings 2026-12-07)
+  - estate raise: plugins/nexus/skills/create-implementation-plan/references/plan-template.md 20867→21813 B — F533-UsableWork: purpose line, close purpose check and its record, usable-when ask, three owner-away choices (owner rulings 2026-12-07)
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 42668→47414 B — F533-UsableWork: purpose line, close purpose check and its record, usable-when ask, three owner-away choices (owner rulings 2026-12-07)
+  - estate raise: plugins/nexus/skills/summary-format/SKILL.md 13971→15416 B — F533-UsableWork: purpose line, close purpose check and its record, usable-when ask, three owner-away choices (owner rulings 2026-12-07)
+
+## [2.4.184] — 2026-12-07
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - estate raise: plugins/nexus/agents/architect.md 224249→224564 B — F534: times rule (team lead, architect pointer) and the no-ask merge of the default branch into the feature branch
+  - estate raise: plugins/nexus/agents/team-lead.md 222974→223828 B — F534: times rule (team lead, architect pointer) and the no-ask merge of the default branch into the feature branch
+
+## [2.4.183] — 2026-12-07
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - hook behavior/enforcement change
+  - rule (on-demand tier — read on trigger)
+  - skill change (create-implementation-plan)
+  - skill change (questions-format)
+  - estate raise: plugins/nexus/agents/architect.md 221757→224249 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+  - estate raise: plugins/nexus/agents/critic.md 38216→39252 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+  - estate raise: plugins/nexus/agents/learner.md 78850→79892 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+  - estate raise: plugins/nexus/agents/po.md 68589→69163 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+  - estate raise: plugins/nexus/agents/reviewer.md 33872→34795 B — F532-RemovalTags: removal tags — the tag's one home (kb-navigation), check D, the Builds on row, and the plan and code readers' tag checks
+  - estate raise: plugins/nexus/agents/team-lead.md 221604→222974 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 143491→144138 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+  - estate raise: plugins/nexus/rules/on-demand/codex-dispatch.md 59623→61701 B — F532-RemovalTags: removal tags — the tag's one home (kb-navigation), check D, the Builds on row, and the plan and code readers' tag checks
+  - estate raise: plugins/nexus/rules/on-demand/kb-navigation.md 4954→9601 B — F532-RemovalTags: removal tags — the tag's one home (kb-navigation), check D, the Builds on row, and the plan and code readers' tag checks
+  - estate raise: plugins/nexus/skills/create-implementation-plan/SKILL.md 44856→44974 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+  - estate raise: plugins/nexus/skills/create-implementation-plan/references/plan-template.md 20189→20867 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 42065→42668 B — F532-RemovalTags: removal tags (tag home, check D, Builds on row, reader checks)
+
+## [2.4.182] — 2026-12-06
+- After a compact, a persona is told in hidden context — never on the owner's screen — which lines of its role file to read next, until it has read them all: one Read returns at most 25,000 tokens, so a role file arrives in pages and an agent could stop after the first. Nothing is ever refused. Behind `features.compactReadGuard` (off by default). Coverage counts only whole lines a Read returned, of one file revision; nested Code Mode reads are not credited; both reminder hooks run in the background, so no Read waits; a re-run or changed persona clears it; it stops after 20 reminders per compact, logged to `violations.log`.
+- PATCH bump.
+  - hook behavior/enforcement change
+
+## [2.4.181] — 2026-12-06
+- The architect, team-lead and PO agent files no longer carry generated copies of the on-demand rule sections; each points to the home section and carries a short generated limits block of the hard-rule lines its seat acts on (the critic-rounds block stays whole in the architect and PO files). architect.md 279 KB → 222 KB and team-lead.md 301 KB → 222 KB, both under the Read tool's 256 KB limit, so a role file re-read after a compact is no longer refused; it still arrives in about four pages of the tool's 25,000-token read, which the restore pointer's read-in-parts line (2.4.178) covers. Each home section now ends with an id'd limits section; the learner and solo carry those limits beside their full blocks.
+- PATCH bump.
+  - agent instruction/behavior change
+  - shipped command changed
+  - rule (on-demand tier — read on trigger)
+  - estate raise: plugins/nexus/agents/learner.md 76233→78850 B — F520-AgentFileShrink: each home rule section gains a generated limits section of its stop-sign lines with their conditions; learner and solo carry those limits beside the full blocks they already had. Net estate change is a ~165 KB shrink (architect, team-lead, po).
+  - estate raise: plugins/nexus/agents/solo.md 41732→42134 B — F520-AgentFileShrink: each home rule section gains a generated limits section of its stop-sign lines with their conditions; learner and solo carry those limits beside the full blocks they already had. Net estate change is a ~165 KB shrink (architect, team-lead, po).
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 140040→143491 B — F520-AgentFileShrink: each home rule section gains a generated limits section of its stop-sign lines with their conditions; learner and solo carry those limits beside the full blocks they already had. Net estate change is a ~165 KB shrink (architect, team-lead, po).
+  - estate raise: plugins/nexus/rules/on-demand/codex-dispatch.md 58226→59623 B — F520-AgentFileShrink: each home rule section gains a generated limits section of its stop-sign lines with their conditions; learner and solo carry those limits beside the full blocks they already had. Net estate change is a ~165 KB shrink (architect, team-lead, po).
+
 ## [2.4.180] — 2026-12-06
 - With questions as text on, an attended main session that ends its turn on a home-made lettered question — options A/B/C… that the closing "Stopped — needs you" line names, with no question line of the text form for them — is sent back once to ask it in the text form (F522). The check runs inside the existing end-of-turn hook, reads at most the last 256 KB of the transcript, and lets the turn through whenever it cannot read the final message whole; spawned agents, headless and owner-away runs are not checked. The main session's start line now names where the text form lives.
 - PATCH bump.
@@ -727,14 +791,14 @@
   - shipped command changed
   - rule (on-demand tier — read on trigger)
   - skill change (questions-format)
-  - estate raise: plugins/nexus/agents/architect.md 252100→253821 B — F394-ReviewGapsFromCortex: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
-  - estate raise: plugins/nexus/agents/critic.md 37614→38093 B — F394-ReviewGapsFromCortex: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
-  - estate raise: plugins/nexus/agents/learner.md 65470→66964 B — F394-ReviewGapsFromCortex: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
-  - estate raise: plugins/nexus/agents/po.md 83743→85237 B — F394-ReviewGapsFromCortex: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
-  - estate raise: plugins/nexus/agents/team-lead.md 278409→280180 B — F394-ReviewGapsFromCortex: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
-  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 128213→129013 B — F394-ReviewGapsFromCortex: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
-  - estate raise: plugins/nexus/rules/on-demand/codex-dispatch.md 32090→32765 B — F394-ReviewGapsFromCortex: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
-  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 36096→36307 B — F394-ReviewGapsFromCortex: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
+  - estate raise: plugins/nexus/agents/architect.md 252100→253821 B — F394-ReviewGapsFromConsumer: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
+  - estate raise: plugins/nexus/agents/critic.md 37614→38093 B — F394-ReviewGapsFromConsumer: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
+  - estate raise: plugins/nexus/agents/learner.md 65470→66964 B — F394-ReviewGapsFromConsumer: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
+  - estate raise: plugins/nexus/agents/po.md 83743→85237 B — F394-ReviewGapsFromConsumer: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
+  - estate raise: plugins/nexus/agents/team-lead.md 278409→280180 B — F394-ReviewGapsFromConsumer: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
+  - estate raise: plugins/nexus/rules/on-demand/agents-workflow.md 128213→129013 B — F394-ReviewGapsFromConsumer: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
+  - estate raise: plugins/nexus/rules/on-demand/codex-dispatch.md 32090→32765 B — F394-ReviewGapsFromConsumer: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
+  - estate raise: plugins/nexus/skills/questions-format/references/standard-questions.md 36096→36307 B — F394-ReviewGapsFromConsumer: a one-reader reader pick covers its own review; the plan critic and Codex read the conventions; a spec line left unbuilt is listed for the owner
 
 ## [2.4.106] — 2026-11-07
 - a plan for a safety or concurrency check states what it defends against and where it stops, and the plan and code readers, Codex included, hold their findings to that
@@ -1137,7 +1201,7 @@
   - estate raise: plugins/nexus/skills/edit-shipped-plugin-skill/SKILL.md 15713→15886 B — adhoc-TddStepRunFix: skills point at the step test rule
 
 ## [2.4.68] — 2026-10-28
-- F310-StepTestCap: a developer step makes at most two test runs, held by the hooks. The first runs the step's changed test files (the build they need included) within 2 minutes; only a real red is fixed, then a second run of the failed tests and any test file the fix changed, within 1 minute; a timeout or a cut is recorded, never fixed or re-run; every problem is written as a `Test problem:` line for the complete run at the end. The rule lives in one place, `developer.md` § The step test rule; the test-first and debugging skills, the plan skill, the coordinators and the shared rules point to it. The test-entry gate refuses every other developer test or build command, a declared-role suite script, a background step run, and a test command hidden in a script file (every gated seat); the verify gate runs nothing at a developer's stops; the labeller runs no two-leg check on a step run; a step run counts as close evidence only for the tests it ran. Every gear. Source: knowledge-gateway feedback `nexus-2.4.66-2026-10-28-test-runs-per-step` (F257: a step ran up to 29 test runs)
+- F310-StepTestCap: a developer step makes at most two test runs, held by the hooks. The first runs the step's changed test files (the build they need included) within 2 minutes; only a real red is fixed, then a second run of the failed tests and any test file the fix changed, within 1 minute; a timeout or a cut is recorded, never fixed or re-run; every problem is written as a `Test problem:` line for the complete run at the end. The rule lives in one place, `developer.md` § The step test rule; the test-first and debugging skills, the plan skill, the coordinators and the shared rules point to it. The test-entry gate refuses every other developer test or build command, a declared-role suite script, a background step run, and a test command hidden in a script file (every gated seat); the verify gate runs nothing at a developer's stops; the labeller runs no two-leg check on a step run; a step run counts as close evidence only for the tests it ran. Every gear. Source: feedback from a consuming repo `nexus-2.4.66-2026-10-28-test-runs-per-step` (F257: a step ran up to 29 test runs)
   - agent instruction/behavior change (developer, solo, team lead, architect)
   - hook behavior/enforcement change
   - rule (on-demand tier — read on trigger)
@@ -1148,7 +1212,7 @@
   - skill change (tdd)
 
 ## [2.4.67] — 2026-10-28
-- adhoc-SalvageConfigDir: the salvage script finds a stranded subagent's transcript under any Claude profile. It searches the running session's own config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`) and the session's temp folder, skips files with no assistant text, and prefers the `subagents/agent-{id}.jsonl` transcript over the `tasks/{id}.output` pointer. The not-found message, the session-start salvage line and the team lead's recovery order now name the transcript folder, never the spawn result's `output_file`, which is routinely empty. Feedback `nexus-2.4.66-2026-10-28-salvage-ignores-claude-config-dir` (knowledge-gateway).
+- adhoc-SalvageConfigDir: the salvage script finds a stranded subagent's transcript under any Claude profile. It searches the running session's own config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`) and the session's temp folder, skips files with no assistant text, and prefers the `subagents/agent-{id}.jsonl` transcript over the `tasks/{id}.output` pointer. The not-found message, the session-start salvage line and the team lead's recovery order now name the transcript folder, never the spawn result's `output_file`, which is routinely empty. Feedback `nexus-2.4.66-2026-10-28-salvage-ignores-claude-config-dir` (a consuming repo).
   - agent instruction/behavior change
   - shipped command changed
   - hook behavior/enforcement change

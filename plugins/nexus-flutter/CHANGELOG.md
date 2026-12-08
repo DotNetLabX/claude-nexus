@@ -46,7 +46,7 @@
   1.53.0; source: plugin feedback `nexus-1.47.3-2026-07-29` entry 12a.)
 
 ## [0.5.1] — 2026-07-21
-- lint_clean gate (eighth gate) ported from the omni twin: analyzer zero-findings on generated tests, capability-4 analyzer-command input, deprecated-member suppression carve-out; flutter analyze fill; flows harness Dart under the same gate. Originally shipped twin-side as omni 1.38.5 / omni-flutter 0.4.4 by Ovidiu Usvat — ported to the source of truth and reconciled with the instrument-integrity release.
+- lint_clean gate (eighth gate) ported from a private edition: analyzer zero-findings on generated tests, capability-4 analyzer-command input, deprecated-member suppression carve-out; flutter analyze fill; flows harness Dart under the same gate. Originally shipped in the private edition (1.38.5 / flutter 0.4.4) by Ovidiu Usvat — ported to the source of truth and reconciled with the instrument-integrity release.
   - skill change (mine-verify-cover-flutter)
   - skill change (mine-verify-flows-flutter)
 
@@ -57,7 +57,7 @@
 
 ## [0.4.3] — 2026-07-18
 **Back-port the first consumer's FL-2 feedback into the `mine-verify-flows-flutter` module spec**
-(hand-carried in the omni twin 2026-07-15, now canonical). The scrubJson spec gains the
+(hand-carried in a private edition 2026-07-15, now canonical). The scrubJson spec gains the
 token-numbering pitfall (first-seen-order tokens assigned across excluded subtrees leak excluded
 flips into gated fields as phantom pairwise `{Path_N}` swaps; assign tokens over non-excluded
 content only, or derive identity from the value, and the diagnostic to run when the swap signature
@@ -99,8 +99,8 @@ the `mvr-pilot-1-2026-07-04` campaign, where each of these cost real operator ti
   now go under `test/mine/`, told apart by the new `arm-code` / `arm-spec` tags (added to the `tags:`
   mapping) rather than by folder.
 
-Reported in `docs/plugin-feedback/omni-1.22.0-2026-07-05.md` Entries 9/10 and
-`docs/plugin-feedback/omni-1.23.1-2026-07-07.md` Entry 2.
+Reported in two plugin-feedback files from a consuming repo (2026-07-05, Entries 9/10;
+2026-07-07, Entry 2).
 
 ## [0.4.1] — 2026-07-14
 **Fix `mine-verify-cover-flutter`'s fact tags: colon form is unparseable in `package:test`.** The
@@ -118,9 +118,9 @@ blocking every test in the file.
 - Added the grammar note explaining *why* (so the .NET analogy isn't re-derived), and a reminder to
   declare generated tests' tags in the repo-root `dart_test.yaml` to avoid unknown-tag warnings.
 
-Reported twice and unapplied for 10 days: `docs/plugin-feedback/omni-flutter-0.3.0-2026-07-04.md`
+Reported twice and unapplied for 10 days: a plugin-feedback file from a consuming repo (2026-07-04)
 Entry 1 (reproduced load failure + `boolean_selector-2.1.2` source inspection), re-flagged as still
-open by `omni-1.23.1-2026-07-07.md` Entry 3 — where a correctly-tagged suite in the consuming repo
+open by a later feedback file (2026-07-07) Entry 3 — where a correctly-tagged suite in the consuming repo
 had independently re-derived the hyphen workaround, evidence the example was actively misleading.
 
 ## [0.4.0] — 2026-07-14
@@ -134,8 +134,8 @@ output capture, a pure-Dart host-testable canonicalize→scrub→compare golden 
 verdicts — exact / FieldTolerance / FieldExclusion — with the `**.` suffix wildcard and the
 calibrated two-tier worked example), and the fixture-soundness greps (FFI re-entry + `firstWhere`
 entity-id joins, the per-method `checkInit` gate trap, the `compute()` isolate-local-statics
-trap). Goldens are hardware-pinned (worked example: Pixel 7 Pro API 30 arm64 AVD). Proven in the
-OmniShelf pilot (FL-8/FL-10 golden-gated on-device through the real FFI SDK).
+trap). Goldens are hardware-pinned (worked example: Pixel 7 Pro API 30 arm64 AVD). Proven in a
+production app pilot (FL-8/FL-10 golden-gated on-device through the real FFI SDK).
 (adhoc-MineVerifyFlows)
 
 ## [0.3.0] — 2026-07-03
@@ -156,7 +156,7 @@ OmniShelf pilot (FL-8/FL-10 golden-gated on-device through the real FFI SDK).
   marked `categoricalKeep: true`. (adhoc-MvcSuiteFidelity)
 
 ## [0.2.0] — 2026-06-30
-**Add the `figma-to-flutter` design-fidelity skill.** Ports the skill from omnishelf_flutter_app into the plugin so the nexus pipeline can produce pixel-accurate Flutter widgets from Figma nodes. It reads exact specs via the Figma MCP (`get_design_context`/`get_metadata`/`get_screenshot`) and maps them mechanically to this design system's primitives — `AppColors` tokens (no inline `Color(0x…)`), `AppText.*` styles (no raw `Text()`), `pxToW`/`pxToH` scaling (no raw px), and lucide-first `AppIcons` — then verifies with a golden test against the Figma screenshot. Marked `user-invocable: true` (`/figma-to-flutter`). Grounded in the PD-5444 cycle-count card rebuild, where eyeballed (not spec-checked) layouts produced a crashing card and wrong icons. Passed both ADR-1 dev-repo gates — `skill-lint` (exit 0) and the `evaluate-skill` Judgment Gate (findings in `docs/skill-evals/2026-06-30-figma-to-flutter.md`, verdict ACCEPT); the gate added a scope fence, a prefix-agnostic Figma-MCP tool-load step (the server prefix varies — `mcp__figma__*` vs `mcp__claude_ai_Figma__*`), and a lessons-capture pointer. (adhoc-FigmaToFlutterSkill)
+**Add the `figma-to-flutter` design-fidelity skill.** Ports the skill from a production Flutter app into the plugin so the nexus pipeline can produce pixel-accurate Flutter widgets from Figma nodes. It reads exact specs via the Figma MCP (`get_design_context`/`get_metadata`/`get_screenshot`) and maps them mechanically to this design system's primitives — `AppColors` tokens (no inline `Color(0x…)`), `AppText.*` styles (no raw `Text()`), `pxToW`/`pxToH` scaling (no raw px), and lucide-first `AppIcons` — then verifies with a golden test against the Figma screenshot. Marked `user-invocable: true` (`/figma-to-flutter`). Grounded in a card rebuild, where eyeballed (not spec-checked) layouts produced a crashing card and wrong icons. Passed both ADR-1 dev-repo gates — `skill-lint` (exit 0) and the `evaluate-skill` Judgment Gate (findings in `docs/skill-evals/2026-06-30-figma-to-flutter.md`, verdict ACCEPT); the gate added a scope fence, a prefix-agnostic Figma-MCP tool-load step (the server prefix varies — `mcp__figma__*` vs `mcp__claude_ai_Figma__*`), and a lessons-capture pointer. (adhoc-FigmaToFlutterSkill)
 
 ## [0.1.3] — 2026-07-01
 - **`mine-verify-cover-flutter` — Minimize stage Dart fill (ADR-37).** Documented the Dart-specific signals
@@ -185,4 +185,4 @@ Initial release. The Dart/Flutter stack extension for the `nexus` core pipeline.
   - the repo bringup (HTTPS-rewrite for SSH-declared private deps, `flutter pub get` + `build_runner`, mutation_test install).
   - the equivalent-mutant filter (regex log-line / consistent-key-format mutants → `expectedSurvivorLines`).
 
-  Grounded in two live runs on omnishelf_flutter_app: `BuildZplCodeUsecase` (90%, 45 tests) and the untested `GetNextCycleCountTargetUsecase` (94% after the feedback loop closed 2 real traversal-direction gaps, 57 tests). Mine→Verify proven stack-agnostic (ran on Dart unchanged).
+  Grounded in two live runs on a production Flutter app: `BuildZplCodeUsecase` (90%, 45 tests) and the untested `GetNextCycleCountTargetUsecase` (94% after the feedback loop closed 2 real traversal-direction gaps, 57 tests). Mine→Verify proven stack-agnostic (ran on Dart unchanged).

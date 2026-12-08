@@ -3,7 +3,8 @@
  * The here-documents of a command, read apart from the lines it runs, for test-entry-gate.js.
  *
  * `readHeredocs(command)` returns the command's logical lines with every here-document body taken out (`lines` — a
- * line ending in a continuing `\` or PowerShell backtick is joined to the next), the bodies (`bodies`), each with the
+ * line ending in a continuing `\` or PowerShell backtick is joined to the next unless `joinContinuations` is false),
+ * the bodies (`bodies`), each with the
  * line its `<<` operator stands on (`line`, `at` its index in `lines`), and the PowerShell here-strings
  * (`hereStrings`, each `{ at, body }`). An operator is `<<WORD`, `<<-WORD` (leading tabs stripped from the closing
  * line), the word plain, quoted or escaped; it is read outside quotes or inside a `$(…)` (a double-quoted one
@@ -87,7 +88,7 @@ function operators(line) {
   return ops;
 }
 
-function readHeredocs(command) {
+function readHeredocs(command, { joinContinuations = true } = {}) {
   const { all, strings } = replaceHereStrings(command);
   const lines = [];
   const bodies = [];
@@ -95,7 +96,9 @@ function readHeredocs(command) {
   for (let i = 0; i < all.length; i++) {
     const from = i;
     let line = all[i];
-    while (continues(line) && i + 1 < all.length) line = `${line.replace(/\r$/, '').slice(0, -1)} ${all[++i]}`;
+    while (joinContinuations && continues(line) && i + 1 < all.length) {
+      line = `${line.replace(/\r$/, '').slice(0, -1)} ${all[++i]}`;
+    }
     for (const s of strings) if (s.at >= from && s.at <= i) hereStrings.push({ at: lines.length, body: s.body });
     lines.push(line);
     for (const op of operators(line.replace(/\r$/, ''))) {

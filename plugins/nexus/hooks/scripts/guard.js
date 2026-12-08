@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Nexus PreToolUse guard for role scope, pushes to main and writes outside the session's folders.
- * Reviewer shell edits are read as shell words, including commands behind launchers or within
- * shell substitutions. The check covers cooperating agents; redirects, tee and copies through
- * the shell are outside its scope.
+ * The guard covers cooperating agents. The reviewer in-place check reads commands behind
+ * launchers and in substitutions. Redirects, tee and copies are unchecked there.
+ * The separate `.owner-away` mention rule covers those shell forms because only Write and Edit
+ * activate the hook that changes the mark.
  * Silence leaves the decision to the platform.
  */
 'use strict';
@@ -15,6 +16,8 @@ const { readSessionPersona } = require('./lib/read-session-persona');
 const { resolveRole } = require('./lib/resolve-role');
 const { exeName } = require('./lib/shell-words');
 const { agentAlone } = require('./lib/acting-alone');
+const { isSpawned } = require('./lib/is-spawned');
+const { blocksAwayMark } = require('./lib/mark-write');
 const { guardCommands, protectedPush } = require('./lib/push-target');
 const { checkoutRoot, commonDir, containsPath, landingPath, workingCopyAccess } = require('./lib/working-copies');
 // Pipeline roles that must never edit application source — they route code changes to the
@@ -31,6 +34,11 @@ const REVIEWER_FILES_REASON = 'a reviewer writes only its own review files durin
   'review-third.md or lessons.md under docs/specs/{slug}/delivery/, docs/plugin-feedback/, .claude/audit/lessons-append/, ' +
   '.claude/.current-agent, and scratch or memory paths';
 const IN_PLACE_REASON = 'a reviewer never edits the tree under review; run a mutation battery with mutation-run.js';
+const MARK_LOCATION = 'in the session scratchpad, or at `.claude/.owner-away` in the working folder if the session ' +
+  'has no scratchpad. Read the file first if it already exists';
+const MARK_END = 'If the run was declared in the owner\'s words and the owner has written since without declaring ' +
+  'it again, the run has ended. Write `off` to `.owner-away` with the Write tool ' + MARK_LOCATION +
+  '. Then retry. A run started with the `[UNATTENDED]` marker stays away';
 
 const GIT_VALUED = new Set(['-c', '-C', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source']);
 
@@ -83,11 +91,16 @@ function evaluate(tool, ti, cwd, data) {
     const memory = !inside && inSessionMemory(target, data.transcript_path, project);
     const role = activeRole(data);
     const requested = path.resolve(cwd, fp);
-    if (NONCODE_ROLES.has(role) && !scratch && (isCodeFile(requested, root) || (target && isCodeFile(target, root)))) {
+    const markWord = tool === 'Write' ? ti.content : ti.new_string;
+    const markFile = (tool === 'Write' || tool === 'Edit') && !isSpawned(data) &&
+      typeof markWord === 'string' && ['on', 'off'].includes(markWord.trim()) && target &&
+      path.basename(requested) === '.owner-away' && path.basename(target) === '.owner-away';
+    if (!markFile && NONCODE_ROLES.has(role) && !scratch &&
+        (isCodeFile(requested, root) || (target && isCodeFile(target, root)))) {
       return `the ${role} role editing application source (${fp}); non-code roles route code changes ` +
              `to the developer — write findings/instructions instead of editing the file`;
     }
-    if (role === 'reviewer' && !scratch && !memory
+    if (!markFile && role === 'reviewer' && !scratch && !memory
         && (!reviewerFile(requested) || !reviewerFile(target))) return `${REVIEWER_FILES_REASON} (${fp})`;
     if (scratch || memory) return null;
     const copy = !inside || checkoutRoot(target, project) ? workingCopyAccess(target, project, data.session_id) : null;
@@ -100,6 +113,17 @@ function evaluate(tool, ti, cwd, data) {
   }
   if (tool === 'Bash' || tool === 'PowerShell') {
     const command = ti.command || '';
+    let markMention = false;
+    try {
+      markMention = blocksAwayMark(command, { powershell: tool === 'PowerShell' });
+    } catch { /* Continue with the remaining guard checks. */ }
+    if (markMention) {
+      const reason = 'the shell command names `.owner-away`. A shell write never changes the mark';
+      const remedy = isSpawned(data) ? 'Only the main session sets the mark' :
+        `To set or clear it, write \`on\` or \`off\` to \`.owner-away\` with the Write tool ${MARK_LOCATION}`;
+      return `${reason}. ${remedy}. To look at the file, use the Read tool. ` +
+        'For a commit message naming it, put the message in a file and use `git commit -F {file}`';
+    }
     if (activeRole(data) === 'reviewer' && inPlaceEdit(command)) return IN_PLACE_REASON;
     const target = protectedPush(command, cwd);
     if (target) {
@@ -176,7 +200,11 @@ function inSessionMemory(target, transcript, root) {
 
 // Bypass and don't-ask modes show no hook question, so there the agent's own question in the chat is the ask.
 function ownerDecision(data, action, remedy, askHint = '') {
-  if (agentAlone(data, projectRoot(data))) return `${action}. ${remedy}`;
+  const root = projectRoot(data);
+  if (agentAlone(data, root)) {
+    const markOnly = !agentAlone({ ...data, session_id: undefined }, root);
+    return `${action}. ${remedy}${markOnly ? `. ${MARK_END}` : ''}`;
+  }
   if (['bypassPermissions', 'dontAsk'].includes(data.permission_mode)) return null;
   const hint = askHint ? ` ${askHint}.` : '';
   return { permissionDecision: 'ask', permissionDecisionReason: `Nexus guard asks the owner to approve: ${action}.${hint}` };

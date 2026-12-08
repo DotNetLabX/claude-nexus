@@ -16,8 +16,16 @@ const fs = require('fs');
 const path = require('path');
 
 const TTL_MS = 16 * 60 * 60 * 1000;
+const ROLE = /^[a-z][a-z-]{1,30}$/;
 
 const registryFile = (root) => path.join(root, '.claude', '.personas.json');
+
+function personaWriteRole(input) {
+  const file = String(input?.file_path || '').replace(/\\/g, '/');
+  if (!file.endsWith('.current-agent')) return null;
+  const role = String(input.content ?? input.new_string ?? '').trim();
+  return ROLE.test(role) ? role : null;
+}
 
 function readRegistry(root) {
   try { return JSON.parse(fs.readFileSync(registryFile(root), 'utf8')) || {}; } catch { return {}; }
@@ -48,4 +56,4 @@ function writeRegistry(root, reg) {
   } catch { /* best-effort, never block */ }
 }
 
-module.exports = { TTL_MS, registryFile, readRegistry, isLive, prune, writeRegistry };
+module.exports = { TTL_MS, registryFile, readRegistry, isLive, prune, writeRegistry, personaWriteRole };

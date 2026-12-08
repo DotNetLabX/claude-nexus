@@ -2,21 +2,50 @@
 
 **Nexus turns [Claude Code](https://docs.anthropic.com/en/docs/claude-code) into a full engineering team: a product owner, an architect, a developer and reviewers — each a separate agent.**
 
-- **Every feature gets a spec, a plan, the code and an independent review.** Not one long chat that forgets where it started.
-- **Two pairs of eyes are better than one.** A different AI model reviews the code and catches what the first missed.
-- **Codex on your review team.** It reviews every spec, plan and change — a second AI family checking the first.
-- **Several reviewers at the same time, for faster delivery.** All checks run side by side, not one after another.
-- **Several review rounds, for code quality.** Findings are fixed and reviewed again before anything is called done.
-- **It never guesses.** An open question comes to you with a recommendation, never as a hidden assumption.
-- **It auto-learns.** What the team learns on every feature becomes your conventions and your skills.
-- **It works in your stack.** Packs for .NET and Vue, Flutter, C++ and PHP — or the language of your choice.
+![Claude Code plugins](https://img.shields.io/badge/Claude_Code-plugins-D97757) ![Second reviewer: Codex](https://img.shields.io/badge/second_reviewer-Codex-10A37F) ![Stacks: .NET, Vue, Flutter, C++, PHP](https://img.shields.io/badge/stacks-.NET_·_Vue_·_Flutter_·_C++_·_PHP-512BD4) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-Stack extensions teach it your stack. Paid plugins cover shaping, review and reporting, rule mining, data analysis, meeting-notes search, whole-product builds, decision modeling, a product owner's lane with its Jira extension, article writing, and meeting video editing and publishing.
+```mermaid
+flowchart LR
+    You([You: a one-line request]) --> PO[Product owner<br/>writes the spec]
+    PO -. a question, with its recommendation .-> You
+    PO --> AR[Architect<br/>writes the plan]
+    AR --> CX[Codex<br/>reviews the plan]
+    CX --> DEV[Developer<br/>builds it]
+    DEV --> DC[Architect<br/>done check]
+    DEV --> RV[Reviewer and Codex<br/>code review]
+    DC --> Done([Done, with a summary])
+    RV --> Done
+```
+
+## Install
+
+```
+/plugin marketplace add DotNetLabX/claude-nexus
+/plugin install nexus@claude-nexus
+```
+
+Then ask for a feature with `/nexus:team-lead`, or make a small change with `/nexus:solo`. Install a stack extension the same way — for example `/plugin install nexus-dotnet@claude-nexus`. Each command also runs in a terminal as `claude plugin …`.
+
+## Why Nexus
+
+- **Every feature gets a spec, a plan, the code and an independent review.** Not one long chat that forgets where it started.
+- **A second AI family checks the first.** Codex reviews every spec, plan and change, and catches what Claude missed.
+- **It asks you instead of guessing.** An open question comes to you with a recommendation, never as a hidden assumption.
+
+| If you want... | You get... |
+|---|---|
+| **A team, not a chat** | Eight roles that hand work to each other through files you can read. Start at [How a feature moves](#how-a-feature-moves). |
+| **To see what it builds** | A real application its agents built, with every spec, plan and review kept next to the code. See [Built with Nexus](#built-with-nexus). |
+| **Your stack** | Free packs for .NET, Vue, Flutter, C++ and PHP — or the language of your choice. See [Free plugins](#free-plugins). |
+| **More than the pipeline** | Paid plugins for rule mining, data analysis, a product owner's lane and whole products built while you are away. See [Go pro](#want-the-end-to-end-experience-go-pro-paid). |
 
 ## And there is more
 
+- **Several reviewers at the same time, for faster delivery.** All checks run side by side, not one after another.
+- **Several review rounds, for code quality.** Findings are fixed and reviewed again before anything is called done.
 - **The developer builds only what is in the spec.** Nothing extra slips in, nothing is skipped.
 - **The spec and the plan are reviewed too** — before a line of code is written.
+- **It auto-learns.** What the team learns on every feature becomes your conventions and your skills.
 - **Leave it working while you are away.** It keeps going without asking, and hands you the list of what it decided.
 - **Your session closed or crashed? Don't worry.** You resume it from where it was.
 - **Automatic checks.** 30 checks enforce the team's working rules.
@@ -34,6 +63,14 @@ You → PO (spec) → Architect (plan) → Developer (build)
 - The team lead routes every message, so each change of scope passes one place where you can step in.
 - A fix goes back to the developer at most three times before it is escalated.
 - Run the whole pipeline with `/nexus:team-lead`, or take one role yourself — `/nexus:po`, `/nexus:architect`, `/nexus:developer`, `/nexus:reviewer`.
+
+## Built with Nexus
+
+### Reflekt — a live sprint retrospective board
+
+[![The Reflekt board during the Voting phase: three colored columns of grouped cards with vote counts, a running timer and the participants in the room](https://raw.githubusercontent.com/DotNetLabX/reflekt/main/docs/images/board-voting.png)](https://github.com/DotNetLabX/reflekt)
+
+A real-time retro board in .NET 10 and Vue 3: the team writes, groups and votes in one live room, and leaves with assigned action items. Every feature was specified, planned, built and reviewed by Claude Code agents, with the setup that grew into Nexus; its last six features ran as one Nexus campaign. The specs, plans, reviews and lessons are kept next to the code. **[See the repository →](https://github.com/DotNetLabX/reflekt)**
 
 ## The proof
 
@@ -54,6 +91,28 @@ You → PO (spec) → Architect (plan) → Developer (build)
 | [**nexus-channels**](plugins/nexus-channels) | Projects with more than one source of knowledge — every answer from the right one | `nexus-channels@claude-nexus` |
 
 Every extension depends on `nexus`, so installing one installs the core with it. Click a plugin to see what it does.
+
+Update with `claude plugin marketplace update claude-nexus`, then `claude plugin update nexus@claude-nexus`.
+
+## Model presets
+
+Nexus picks the model of every agent it starts from one of two presets, set once per Claude Code profile.
+
+- **Standard — the default.** Runs on every paid plan: Opus writes, Sonnet reads and helps.
+- **Fable — for Max, Ultra, Team premium and Enterprise**, where Fable is included. Reviewers and
+  planners run Fable at medium effort, builders stay on Opus and helpers on Sonnet, so Fable's weekly
+  share lasts for your own sessions. A code review is read first by Codex, or by Fable where Codex is not
+  installed; a spec or plan review is read first by Codex, or by Opus.
+
+Switch with `/nexus:model-preset fable`, and back with `/nexus:model-preset standard`. A session you open
+yourself, like `/nexus:architect`, keeps the model and effort you chose.
+
+## What you need
+
+- **Claude Code.** Nexus is built on its plugins, hooks and agents, and runs nowhere else.
+- **`nexus-miner`** (paid), for the test coverage on any stack. nexus-cpp and nexus-php are its toolchains and are installed for it.
+- **Docker**, for the C++ and PHP toolchains only.
+- **Figma's connector for Claude Code**, for the Figma-to-Flutter skill only.
 
 ## Want the end-to-end experience? Go pro (paid)
 
@@ -177,37 +236,6 @@ Drafts articles in your repo's voice, brings in two outside readers and checks t
 ### nexus-video
 
 Turns a meeting recording into one chaptered video per area. You can review what stays in the cut and approve the Slack post before sending it.
-
-## Install
-
-```
-/plugin marketplace add DotNetLabX/claude-nexus
-/plugin install nexus@claude-nexus
-```
-
-Install a stack extension the same way — for example `/plugin install nexus-dotnet@claude-nexus`. Each command also runs in a terminal as `claude plugin …`.
-
-Update with `claude plugin marketplace update claude-nexus`, then `claude plugin update nexus@claude-nexus`.
-
-## Model presets
-
-Nexus picks the model of every agent it starts from one of two presets, set once per Claude Code profile.
-
-- **Standard — the default.** Runs on every paid plan: Opus writes, Sonnet reads and helps.
-- **Fable — for Max, Ultra, Team premium and Enterprise**, where Fable is included. Reviewers and
-  planners run Fable at medium effort, builders stay on Opus and helpers on Sonnet, so Fable's weekly
-  share lasts for your own sessions. A code review is read first by Codex, or by Fable where Codex is not
-  installed; a spec or plan review is read first by Codex, or by Opus.
-
-Switch with `/nexus:model-preset fable`, and back with `/nexus:model-preset standard`. A session you open
-yourself, like `/nexus:architect`, keeps the model and effort you chose.
-
-## What you need
-
-- **Claude Code.** Nexus is built on its plugins, hooks and agents, and runs nowhere else.
-- **`nexus-miner`** (paid), for the test coverage on any stack. nexus-cpp and nexus-php are its toolchains and are installed for it.
-- **Docker**, for the C++ and PHP toolchains only.
-- **Figma's connector for Claude Code**, for the Figma-to-Flutter skill only.
 
 ## License
 

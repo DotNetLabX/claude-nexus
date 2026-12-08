@@ -16,7 +16,8 @@
  * tries again later — judged and removed under a reap claim of its own, so no live taker's file is ever removed. A
  * reap claim a stopped caller left is never removed here: every caller gets no lock until a person removes it, and
  * `stranded` names its path. A holder whose creation time cannot be looked up counts as alive. A lock that names no holder — a bare pid counts as a holder named by pid alone —
- * is taken over once it has gone unchanged longer than the caller's `staleMs`.
+ * is taken over once it has gone unchanged longer than the caller's `staleMs`. With `pidOnly`, a
+ * live PID is treated as the holder without a process start-time query.
  */
 const fs = require('fs');
 const path = require('path');
@@ -70,8 +71,9 @@ function readHolder(lock) {
   return value && typeof value === 'object' && Number.isInteger(value.pid) && value.pid > 0 ? value : null;
 }
 
-function holderDead({ pid, created }) {
+function holderDead({ pid, created }, pidOnly) {
   if (!pidLives(pid)) return true;
+  if (pidOnly) return false;
   const when = Date.parse(created);
   if (Number.isNaN(when)) return false;
   if (pid === process.pid) return created !== OWN_CREATED;
@@ -97,7 +99,7 @@ function takeable(lock, staleMs, { maxAgeMs = Infinity, pidOnly = false } = {}) 
     const at = Date.parse(holder.at);
     if ((Number.isNaN(at) ? ageOf(lock) : Date.now() - at) > maxAgeMs) return true;
   }
-  return pidOnly ? !pidLives(holder.pid) : holderDead(holder);
+  return holderDead(holder, pidOnly);
 }
 
 function create(lock, token) {
@@ -117,13 +119,13 @@ function create(lock, token) {
  * takeover file, so the one judged is the one removed. A claim already there is never removed: the caller gets no lock,
  * and `stranded` names a claim left that way. `beforeRemove` runs between the judgement and the removal (tests pause there).
  */
-function reapGuard(guard, { beforeRemove } = {}) {
+function reapGuard(guard, { beforeRemove, pidOnly } = {}) {
   const claim = `${guard}.reap`;
   if (!create(claim, newToken())) return false;
   try {
     const maker = readHolder(guard);
     if (maker === 'missing') return false;
-    if (maker === null ? !(ageOf(guard) > TAKEOVER_STALE_MS) : !holderDead(maker)) return false;
+    if (maker === null ? !(ageOf(guard) > TAKEOVER_STALE_MS) : !holderDead(maker, pidOnly)) return false;
     if (beforeRemove) beforeRemove();
     try { fs.unlinkSync(guard); return true; } catch { return false; }
   } finally {
@@ -138,7 +140,7 @@ function stranded(lock) {
   return age !== null && age > TAKEOVER_STALE_MS ? claim : null;
 }
 
-function takeOver(lock, { staleMs, token, maxAgeMs }) {
+function takeOver(lock, { staleMs, token, maxAgeMs, pidOnly }) {
   const guard = `${lock}.takeover`;
   const mine = newToken();
   try {
@@ -146,11 +148,11 @@ function takeOver(lock, { staleMs, token, maxAgeMs }) {
     try { fs.writeSync(fd, body(mine)); } finally { fs.closeSync(fd); }
   } catch (err) {
     if (err.code !== 'EEXIST') throw err;
-    reapGuard(guard);
+    reapGuard(guard, { pidOnly });
     return false;
   }
   try {
-    const now = takeable(lock, staleMs, { maxAgeMs });
+    const now = takeable(lock, staleMs, { maxAgeMs, pidOnly });
     if (now === 'missing') return create(lock, token);
     if (now !== true) return false;
     const tmp = `${lock}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
@@ -163,10 +165,10 @@ function takeOver(lock, { staleMs, token, maxAgeMs }) {
 }
 
 /** True where the lock is now this token's. False while another holds it. */
-function take(lock, { staleMs, token, maxAgeMs }) {
+function take(lock, { staleMs, token, maxAgeMs, pidOnly }) {
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   if (create(lock, token)) return true;
-  return takeable(lock, staleMs, { maxAgeMs }) === false ? false : takeOver(lock, { staleMs, token, maxAgeMs });
+  return takeable(lock, staleMs, { maxAgeMs, pidOnly }) === false ? false : takeOver(lock, { staleMs, token, maxAgeMs, pidOnly });
 }
 
 /** A live, current lock, or an incomplete lock younger than staleMs. pidOnly skips the process start-time lookup. */

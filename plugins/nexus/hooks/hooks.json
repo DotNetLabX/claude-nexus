@@ -81,7 +81,14 @@
       {
         "matcher": "Read",
         "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/read-tracker.js\"", "timeout": 10, "async": true }
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/read-tracker.js\"", "timeout": 10, "async": true },
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/compact-reread.js\" --read", "timeout": 10, "async": true }
+        ]
+      },
+      {
+        "matcher": "^(?!Read$).+$",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/compact-reread.js\" --other", "timeout": 10, "async": true }
         ]
       },
       {

@@ -36,7 +36,7 @@ answer, the same whichever way the run was declared: the away answerer's, which 
 the recommended option. It is the one home of that answer, and the rule it serves is stated once
 (→ agents-workflow.md § Owner-away runs).
 
-Seven entries carry an **Under a gear** line: the answer a feature's gear gives in place of the
+Nine entries carry an **Under a gear** line: the answer a feature's gear gives in place of the
 question, attended or away, or that the question is asked as written under any gear (→ agents-workflow.md § Gears).
 
 With `autoRoutineQuestions` on and the owner present, take the recommended option for any question
@@ -320,7 +320,7 @@ The report's own `Stop` line is a template element, never one of this entry's op
 neither listed here nor counted toward the four a question may carry.
 
 **Recommended:** the default action, unless the checkpoint's own findings argue against it.
-**With the owner away:** the recommended option, unless a stop rule the owner named holds the point (→ agents-workflow.md § Owner-away runs).
+**With the owner away:** the recommended option, subject to a stop rule the owner named and the three choices that wait for the owner (→ agents-workflow.md § Owner-away runs).
 **Under auto:** conditional — take the default action unless the checkpoint's own findings argue against it. Ask the owner in that case.
 **Long form:**
 
@@ -569,7 +569,7 @@ Build lane, routine: the plan is {its intent class} with {its step count and the
 A part's label runs to at most 40 characters and what deferring it loses to at most 35, so every line fits; the proposed backlog row is written as its id inside backticks, never bare.
 
 **Recommended:** `Defer it` only when two readers from two model families both say `safe to defer` at medium or better — and where the first round had more readers, every one of them; otherwise `Keep it`, which any `keep`, any low, a disagreement, a part changed after its verdicts or fewer than two verdicts gives.
-**With the owner away:** not asked; the away answerer takes the recommended option for each offered part — a deferred part writes no backlog row and goes on the run's list with its verdicts.
+**With the owner away:** apply the purpose-unmet cut rule (→ agents-workflow.md § Owner-away runs). For other offered parts, the away answerer takes the recommended option. A deferred part writes no backlog row and goes on the run's list with its verdicts.
 **Under auto:** asked — the owner decides which parts of the scope to defer.
 **Long form:**
 
@@ -582,6 +582,72 @@ A part built only for a rare case, a seldom-run flow or a second copy can often 
 
 ```
 Cut candidates, routine: deferring {the part} loses {what deferring it loses}. {each reader's verdict and confidence}.
+```
+
+### usable when
+
+**When asked:** ask before starting or resuming work when the owner could only use the result as requested after another part is done. Apply the hold in agents-workflow.md § All Agents.
+**Surfaces:** question box; text form; questions file for the record.
+**Options:**
+
+| label | consequence | offered when |
+|---|---|---|
+| Do the missing part here too | We include the missing work so you can use the result. | the missing part is in reach in this repo |
+| Continue as is | We do the work as planned, and the closing report names what you still need. | always |
+| Stop | We stop before starting this work. | always |
+
+**Recommended:** `Do the missing part here too` where it is in reach in this repo. Otherwise recommend `Continue as is` and name the missing part.
+**With the owner away:** `Do the missing part here too` where it is in reach, else `Continue as is`. List the answer and the missing part. On `Continue as is`, the close records `built, not usable yet` with what is missing, subject to the purpose check (`team-lead.md` § Close Gate).
+**Under a gear:** asked as written under any gear when the owner is present. The away line applies when the owner is away.
+**Under auto:** asked — the owner decides what work to include.
+
+On `Do the missing part here too`, the architect adds the part as a plan change. Rewrite the approved scope stamp on that answer and have the plan review's primary read the change before building. For a solo, widen the proposal. If that part proves too big for this feature, record it as a backlog row and ask again with `Continue as is` and `Stop` only. On `Continue as is`, record the answer once and name the missing part in the close's purpose result. Intermediate reports carry no recurring notice.
+
+**Long form:**
+
+```
+What should we do about the work still needed before you can use this?
+I’m asking now because this work alone would leave something you need undone. You still need {the missing part and where it is done}.
+```
+
+**This run:**
+
+```
+Usable when, routine: you will still need {the missing part and where it is done} before you can use the result.
+```
+
+### purpose missed
+
+**When asked:** ask at the close with the owner present when the purpose check measured a miss (`team-lead.md` § Close Gate, item 12).
+**Surfaces:** question box; text form; questions file for the record.
+**Options:**
+
+| label | consequence | offered when |
+|---|---|---|
+| Keep fixing | We make another fix and check the result again. | always |
+| Close as missed | We close the work and record that it fell short with your approval. | always |
+| Stop here | We stop and keep the branch, with nothing merged. | always |
+
+**Recommended:** `Keep fixing`.
+**With the owner away:** the close holds (→ agents-workflow.md § Owner-away runs). Leave the question open with the miss evidence for the owner.
+**Under a gear:** asked as written under any gear when the owner is present. The away line applies when the owner is away.
+**Under auto:** asked — the owner decides whether to accept the measured miss.
+
+On `Keep fixing`, run a fix round where the cap allows. At the cap, run a **purpose round** on the hand-up dispatch with a fresh developer. The owner's answer gives it authority in place of a solo hand-up or a third `Bug found`. The architect writes the plan change for the miss, which supplies the round's items. Reopen the follow-up review and the done check's re-check as for a hand-up, then run item 12 again. On `Close as missed`, the summary records `purpose missed, closed on the owner's word ({date})`. On `Stop here`, keep the branch and stop before merging.
+
+Use the `questions.md` entry named by `question:` in the newest block of `delivery/purpose-check.md` (`team-lead.md` § Close Gate, item 12). Its heading contains `purpose missed`. After the owner replies, set `**Status:** Answered` and put their verbatim reply under `### Answer` on lines separate from the single canonical choice line. Record `**Choice:** Close as missed`, `**Choice:** Keep fixing`, or `**Choice:** Stop here`. The same evidence remains valid if the entry is later marked `Resolved`. A campaign unit uses the same fields for the relayed owner reply.
+
+**Long form:**
+
+```
+What should we do after the work fell short of its goal?
+I’m asking because finishing would accept a result that fell short. The result was {the measured result and the target}.
+```
+
+**This run:**
+
+```
+Purpose missed, routine: the result was {the measured result and the target}.
 ```
 
 ### spec additions
@@ -616,34 +682,34 @@ Spec additions, routine: {how many} rules in {the spec} have no source behind th
 
 ### plan departures
 
-**When asked:** asked at a plan's approval, before the build, when its decisions hold rows that add behaviour no source asks for or that build differently from the pattern the owner named to mirror; one batch for every such row, packed as `spec additions` is — at most three rows plus `None of these` to a question, at most three questions to a box, a second box past nine; asked as written under any gear, since it asks what is built, not how.
+**When asked:** asked with the owner present, before the build, for unanswered tagged choices that add behaviour no source asks for, build differently from the pattern the owner named to mirror, or build on a part carrying a removal tag. Check for unanswered uses of a tagged part on resume too. Use one batch for every such row, packed as `spec additions` is — at most three rows plus `None of these` to a question, at most three questions to a box, a second box past nine; asked as written under any gear, since it asks what is built, not how.
 **Surfaces:** question box; questions file; text form.
 **Options:**
 
 | label | consequence | offered when |
 |---|---|---|
 | {the departure} | {what keeping it adds} | one option per tagged row, at most three to a question |
-| None of these | each is removed, or rebuilt to follow the pattern | always — last, or first where it is recommended |
+| None of these | each addition is removed, each departure follows the pattern, and each use of a part being removed takes the intended path | always — last, or first where it is recommended |
 
-A row follows the wording, caps, scores and confidence clause of `spec additions`. A ticked row is kept as planned; an unticked addition is removed, and an unticked departure is rebuilt to follow the pattern — one the pattern cannot carry goes back to the owner with why. `None of these` ticked beside rows counts the rows. Where the asker recommends dropping every row of a question, `None of these` is listed first and recommended.
+A row follows the wording, caps, scores and confidence clause of `spec additions`. A ticked row is kept as planned; an unticked addition is removed, and an unticked pattern departure is rebuilt to follow the pattern. One the pattern cannot carry goes back to the owner with why. An unticked `Builds on` row is replanned onto the intended path, building it where needed, in slices where large. `None of these` ticked beside rows counts the rows. Where the asker recommends dropping every row of a question, `None of these` is listed first and recommended.
 
-Each question's header is `Deviations {n}`, numbered within its box; `{the pattern}` is the pattern the owner named to mirror, or what was asked where no pattern was named.
+Each question's header is `Choices {n}`, numbered within its box; `{the pattern}` is the pattern the owner named to mirror, or what was asked where no pattern was named.
 
-**Recommended:** the rows the asker would keep, listed first together — always a departure a source requires, since the ticket wins over the pattern; otherwise a rare case — and `None of these` where it would keep none.
-**With the owner away:** not asked; each row stands as the plan wrote it, since writing it is the asker's recommendation, with no replan and no extra read, and each goes on the run's list.
+**Recommended:** drop each `Builds on` row and use the intended path. Recommend keeping a departure a source requires, since the ticket wins over the pattern, and any other row the asker judges a rare case. List the recommended keeps first together, or recommend `None of these` where there are none.
+**With the owner away:** for any unanswered `Builds on` row, replan onto the intended path before dispatch. Apply the three owner holds before accepting any `Adds:` or `Departs from` row (→ agents-workflow.md § Owner-away runs). When it loosens a rule the owner set, leave an open owner question and hold the work the change names. Other rows that clear the holds stand as written and go on the run's list without a replan or extra read.
 **Under a gear:** asked as written under any gear, since it asks what is built, not how.
 **Under auto:** asked — the owner decides which proposed departures to keep.
 **Long form:**
 
 ```
-Which of these deviations from {the pattern} should be built as planned?
-A plan that deviates from what was asked, or from the pattern you named, is shown to you before it is built. The plan for {the feature} deviates here: {the departures}.
+Which of these choices should be built as planned?
+Before we build {the feature}, choose which planned additions, departures from {the pattern}, or uses of a part already due for removal to keep. For each part due for removal, the choices show the cheaper path and the intended path. {the departures}.
 ```
 
 **This run:**
 
 ```
-Plan departures, routine: the plan for {the feature} deviates in {how many} places.
+Plan departures, routine: {the feature} has {how many} choices about added behavior, departures from a pattern or use of a part due for removal.
 ```
 
 ### plan fixes

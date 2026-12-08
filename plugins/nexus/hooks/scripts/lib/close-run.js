@@ -8,6 +8,7 @@
  * and is progress, never evidence: the stages that change the repository are skipped once finished, the others
  * read the repository again. One call at a time per slug, held by `{slug}.lock` (created exclusively, holding the
  * process id); a lock whose process is gone is never taken over — the call exits 2 naming it for the caller to remove.
+ * `after` checks the prospective summary and its purpose evidence before the record and again at commit.
  * The tests stage's two passes are counted in `{slug}.passes.json` beside it, which `--restart` leaves (stageTests).
  *
  * The result is plain text, one line per stage and a last line, at most 40 lines; what is cut is kept beside the
@@ -30,6 +31,7 @@ const { stagesOf, isAssignment } = require('./test-runners');
 const { scriptAlone } = require('./acting-alone');
 const { protectedBranches } = require('./push-target');
 const { removalCall } = require('./removal-call');
+const { hasPurpose, purposeDenial, readDeliveryFile } = require('./summary-purpose');
 
 const SCRIPTS = path.join(__dirname, '..');
 const STAGES = {
@@ -335,12 +337,12 @@ function stageCommits(ctx) {
 
 // The staging rule: exactly the listed paths, or in the feature's own worktree every change but the excluded and
 // the pipeline's files; the staged set must equal the intended one, and a stop unstages what this call staged.
-function commitChanges(ctx) {
+function commitChanges(ctx, intended = ctx.listed) {
   const now = currentBranch(ctx);
   if (now !== ctx.state.branch) return { status: 'stopped', why: `the branch is ${now || 'detached'}, not ${ctx.state.branch}`, next: `check out ${ctx.state.branch}, then call again` };
   // Staging during a merge marks its conflicts resolved and commits them, markers included.
   if (inMerge(ctx)) return { status: 'stopped', why: 'a merge is in progress', next: `finish it by ${CLOSE_GATE} and commit it, then call again` };
-  const intended = ctx.listed || ownChanges(ctx);
+  intended ||= ownChanges(ctx);
   if (!intended.length) return { status: 'skipped', why: 'nothing uncommitted' };
   const before = new Set(cached(ctx));
   const added = intended.filter((p) => !before.has(p));
@@ -684,7 +686,7 @@ function stageRecord(ctx) {
 // Once the closing commit is made, a refreshed record would be left outside it.
 function stageAfterRecord(ctx) {
   if (ctx.state.finished.includes('after:commit')) return { status: 'skipped', why: 'the closing commit is made' };
-  return stageRecord(ctx);
+  return closingPurposeStop(ctx, ctx.listed || ownChanges(ctx)) || stageRecord(ctx);
 }
 
 const cellsOf = (line) => line.split(/(?<!\\)\|/);
@@ -750,8 +752,55 @@ function stageBacklog(ctx) {
   return { status: 'skipped', why: 'the file is being written' };
 }
 
+function headCloseFile(ctx, file) {
+  const head = ctx.git(['show', `HEAD:${file}`]);
+  if (head.status === 0) return head.stdout;
+  const found = ctx.git(['--literal-pathspecs', 'ls-tree', '--name-only', 'HEAD', '--', file]);
+  if (found.status === 0 && !found.stdout) return null;
+  throw new Error(`cannot read ${file} in HEAD`);
+}
+
+function closingPurposeStop(ctx, intended) {
+  const delivery = path.join(ctx.feature.abs, 'delivery');
+  const inputs = new Map();
+  for (const name of ['plan.md', 'summary.md', 'purpose-check.md', 'questions.md']) {
+    const file = relative(ctx.tree, path.join(delivery, name));
+    const included = intended.includes(file);
+    let working, head;
+    try {
+      working = readDeliveryFile(delivery, name);
+      if (!included || (name === 'plan.md' && !hasPurpose(working))) head = headCloseFile(ctx, file);
+    } catch {
+      return { status: 'stopped', why: `cannot read ${file}`, next: `restore read access to ${name} and call after again` };
+    }
+    const prospective = included ? working : head;
+    if (name === 'plan.md' && !hasPurpose(working)) {
+      if (!hasPurpose(head)) return null;
+      if (included) return {
+        status: 'stopped', why: `${file} would lose its purpose line`,
+        next: 'restore the purpose line in plan.md and call after again',
+      };
+    }
+    if (prospective?.replace(/\r\n/g, '\n') !== working?.replace(/\r\n/g, '\n')) {
+      return {
+        status: 'stopped',
+        why: `${file} differs from HEAD and is outside the closing commit`,
+        next: `include ${file} in the closing commit (check --paths-file or --exclude) and call after again`,
+      };
+    }
+    inputs.set(name, prospective);
+  }
+  const why = purposeDenial({ summary: inputs.get('summary.md'), root: ctx.root, session: ctx.flags.session,
+    read: (file) => inputs.get(file) });
+  if (why) return { status: 'stopped', why, next: 'settle the purpose result, update summary.md, and call after again' };
+  return null;
+}
+
 function stageClosingCommit(ctx) {
-  const res = commitChanges(ctx);
+  const intended = ctx.listed || ownChanges(ctx);
+  const stop = closingPurposeStop(ctx, intended);
+  if (stop) return stop;
+  const res = commitChanges(ctx, intended);
   if (res.status === 'done') ctx.state.data.closingCommit = res.sha;
   return res;
 }

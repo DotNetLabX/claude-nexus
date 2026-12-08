@@ -8,18 +8,20 @@
  *   plan-check.js --help
  *
  * HOOK MODE acts only on a write of a `delivery/plan.md` under `docs/specs/` (a nested issue's too)
- * and runs the three checks with `--no-run`, from the git root holding the plan — never CLAUDE_PROJECT_DIR, so a worktree round
- * checks the worktree. Findings come back as the PostToolUse additionalContext, ending with the line
- * that asks for the full run before the review; no finding, a git call that failed or timed out, or
- * any error, is exit 0 with nothing printed. SYNCHRONOUS: only a synchronous hook's output reaches the model.
+ * and checks the plan's own worktree. `--no-run` suppresses reruns in C only. Findings and tag inventory
+ * come back as PostToolUse additionalContext, ending with the line that asks for a full plan check before review.
+ * The hook always exits 0. SYNCHRONOUS: only a synchronous hook's output reaches the model.
  *
- * Three checks over a plan's step blocks, light and full format alike:
+ * The plan header's Purpose line needs a goal, a usability condition and one delimited missing field.
+ * Three checks over the step blocks, light and full format alike:
  *   A — a backticked span in an `Accept:` that is a raw test command, or asks for the complete run;
  *       a step whose heading marks it `Owner: close` or `Owner: operator` is skipped.
  *   B — a backticked repo-relative path that does not exist, is not git-ignored, and that no step at
  *       or before this one lists under `Files:`.
  *   C — a search in an `Accept:` (`grep`, `rg`, `git grep`) with no `(plan time: N)` result after it;
  *       unless `--no-run`, a search in a safe form is re-run and its value compared.
+ * Repository check D inventories removal tags and reports a failed search or a missing cleanup declaration
+ * for a tag naming this plan's feature. Inventory alone has no effect on findings or exit status.
  * It reports and never refuses, and it never writes a file. The comparison is a plan-time tool: a step
  * already built moves its counts by design.
  *
@@ -39,13 +41,16 @@ const { spawnSync } = require('child_process');
 const USAGE = [
   'Usage:',
   '  plan-check.js --plan {path} [--repo {tree}] [--no-run]',
-  '      findings, then notes, then one summary line',
+  '      findings, notes, removal-tag inventory, then one summary line',
   '  plan-check.js --help',
 ].join('\n');
 
 const SEARCH_TIMEOUT_MS = 10000;
 const PLAN_BUDGET_MS = 60000;
 const GIT_TIMEOUT_MS = 5000;
+const HOOK_GIT_BUDGET_MS = 8000;
+const HOOK_ROOT_BUDGET_MS = 2500;
+const HOOK_TAG_RESERVE_MS = 3000;
 
 class CannotRun extends Error {}
 
@@ -106,14 +111,18 @@ function findProgram(name, repo) {
 }
 
 // The result, or `{ failed }` when git could not be started or ran past its time limit.
-function git(root, args, input) {
+function git(root, args, { input, until = Infinity } = {}) {
   const program = findProgram('git', root);
   if (!program) return { failed: 'git is not on PATH outside the repository' };
+  const left = until - Date.now();
+  if (left <= 0) return { failed: 'git timed out' };
   const res = spawnSync(program, args, {
-    cwd: root, encoding: 'utf8', input, shell: false, windowsHide: true, timeout: GIT_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
+    cwd: root, encoding: 'utf8', input, shell: false, windowsHide: true,
+    env: { ...process.env, LC_ALL: 'C' },
+    timeout: Math.min(GIT_TIMEOUT_MS, left), maxBuffer: 64 * 1024 * 1024,
   });
-  if (res.error && res.error.code === 'ETIMEDOUT') return { failed: 'git timed out' };
-  if (res.error || res.signal) return { failed: `git cannot run (${(res.error && res.error.code) || res.signal})` };
+  if (res.error?.code === 'ETIMEDOUT') return { stdout: res.stdout, failed: 'git timed out' };
+  if (res.error || res.signal) return { stdout: res.stdout, failed: `git cannot run (${res.error?.code || res.signal})` };
   return res;
 }
 
@@ -121,7 +130,8 @@ function git(root, args, input) {
 
 const STEP_HEADING = /^#{2,4}\s+Step\s+(\d+[a-z]?)\b(.*)$/i;
 const HEADING = /^#{1,6}\s/;
-const FENCE = /^\s*(`{3,}|~{3,})/;
+const FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+const MARKDOWN_ITEM = /^( {0,3})(?:[-+*]|(\d{1,9})([.)]))(?: {1,4}(?=\S)|[ \t])/;
 const FIELD_AT_LINE = /^(\s*)(?:[-*]\s+)?(?:\*\*)?(Files|Accept):(?:\*\*)?\s*/;
 const FIELD_AFTER_DOT = /^\s*(?:\*\*)?(Files|Accept):(?:\*\*)?\s*/;
 const LIST_ITEM = /^(\s*)[-*]\s/;
@@ -135,20 +145,25 @@ function stepBlocks(text) {
   let current = null;
   let fence = null;
   for (const line of text.split(/\r?\n/)) {
-    const f = FENCE.exec(line);
+    const f = FENCE.exec(fence ? line : line.replace(MARKDOWN_ITEM, ''));
     if (fence) {
-      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !line.slice(f[0].length).trim()) fence = null;
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
       continue;
     }
-    if (f) { fence = f[1]; continue; }
+    if (f && (f[1][0] === '~' || !f[2].includes('`'))) {
+      fence = f[1];
+      current?.cleanupLines.push('');
+      continue;
+    }
     const m = STEP_HEADING.exec(line);
     if (m) {
-      current = { id: m[1].toLowerCase(), heading: m[2], lines: [] };
+      current = { id: m[1].toLowerCase(), heading: m[2], lines: [], cleanupLines: [] };
       blocks.push(current);
     } else if (HEADING.test(line)) {
       current = null;
     } else if (current) {
       current.lines.push(line);
+      current.cleanupLines.push(line);
     }
   }
   return blocks;
@@ -212,12 +227,12 @@ function spans(text) {
 
 const normalise = (p) => p.replace(/\\/g, '/').replace(/^\.\//, '');
 
-function filesListed(fields) {
+function filesListed(fields, exact = false) {
   const out = [];
   for (const f of fields.filter((x) => x.name === 'Files')) {
-    const ticked = spans(f.text).map((s) => s.text);
+    const ticked = spans(f.text).map((s) => exact ? s.raw : s.text);
     const list = ticked.length ? ticked : f.text.split(/[,;]/).map((s) => s.trim());
-    for (const p of list) if (p && !/\s/.test(p)) out.push(normalise(p));
+    for (const p of list) if (p && (exact || !/\s/.test(p))) out.push(normalise(p));
   }
   return out;
 }
@@ -229,8 +244,10 @@ function parsePlan(text) {
       id: b.id,
       skipA: OWNER_SKIP.test(b.heading),
       body: b.lines.join('\n'),
+      cleanupLines: b.cleanupLines,
       accepts: fields.filter((f) => f.name === 'Accept').map((f) => f.text),
       files: filesListed(fields),
+      cleanupFiles: filesListed(fields, true),
     };
   });
 }
@@ -268,9 +285,9 @@ const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 
 // The ignored paths as `{ set }`, or `{ why }` when git could not answer: a failed answer is never
 // read as "nothing ignored".
-function ignoredSet(repo, candidates) {
+function ignoredSet(repo, candidates, until) {
   if (!candidates.length) return { set: new Set() };
-  const res = git(repo, ['check-ignore', '--stdin', '-z'], `${candidates.join('\0')}\0`);
+  const res = git(repo, ['check-ignore', '--stdin', '-z'], { input: `${candidates.join('\0')}\0`, until });
   if (res.failed) return { why: res.failed };
   if (res.status !== 0 && res.status !== 1) return { why: `git check-ignore failed (exit ${res.status})` };
   return { set: new Set((res.stdout || '').split('\0').map(normalise).filter(Boolean)) };
@@ -279,11 +296,11 @@ function ignoredSet(repo, candidates) {
 // A `Files:` entry ending in `/` lists the whole folder.
 const lists = (step, p) => step.files.some((f) => f === p || (f.endsWith('/') && p.startsWith(f)));
 
-function checkB(steps, repo) {
+function checkB(steps, repo, until) {
   const perStep = steps.map((s) => [...new Set(spans(s.body).map((x) => pathCandidate(x.text)).filter(Boolean))]);
   const missing = [...new Set(perStep.flat())].filter((p) => !fs.existsSync(path.join(repo, ...p.split('/'))));
   const out = steps.map(() => []);
-  const ignored = ignoredSet(repo, missing);
+  const ignored = ignoredSet(repo, missing, until);
   if (ignored.why) return { out, cannot: `check B: cannot run — ${ignored.why}; check the new paths by hand` };
   const folders = new Set(steps.flatMap((s) => s.files.map(parentOf)));
   steps.forEach((step, i) => {
@@ -478,12 +495,100 @@ function checkC(step, repo, opts, budget, tally) {
   return { findings, notes };
 }
 
+// ---- check D ----
+
+const TAG_LABEL = 'Being removed:';
+const TAG_SEARCH = `^[[:blank:]]*((>|[-+*][[:blank:]]+|[0-9]+[.)][[:blank:]]+)[[:blank:]]*)*${TAG_LABEL}`;
+const TAG_FIELDS = /^(.+?) — why: (.+?) — removal: (.+)$/;
+const TAG_PLACEHOLDER = /^\{[^{}]+\}$/;
+const DELETE_TAG = /^ {0,3}Delete the tag for (.+)$/i;
+const INCOMPLETE_TAG_SCAN = /^(?:error|fatal):|^warning: .*\b(?:skipp(?:ed|ing)|(?:cannot|unable to) read|could not open directory)\b/im;
+const withoutTrailingPunctuation = (text) => text.replace(/[.,;:!?]+$/, '');
+
+function cleanupParts(lines) {
+  const parts = new Set();
+  let paragraph = [];
+  let paragraphItem = null;
+  const finish = () => {
+    // A code span can cross source lines within a paragraph or list item.
+    const part = paragraph.length === 1 && DELETE_TAG.exec(paragraph[0].trimEnd())?.[1];
+    if (part) parts.add(part.toLowerCase());
+    paragraph = [];
+    paragraphItem = null;
+  };
+  for (const line of lines) {
+    let item = MARKDOWN_ITEM.exec(line);
+    // An ordered marker other than 1 continues the paragraph unless it starts a sibling item.
+    if (item?.[2] && Number(item[2]) !== 1 && paragraph.length &&
+        (item[1] !== paragraphItem?.[1] || item[3] !== paragraphItem?.[3])) item = null;
+    const lightFields = !item && FIELD_AT_LINE.test(line) && dotSegments(line).length > 1;
+    if (!line.trim() || item || lightFields) finish();
+    if (item) paragraphItem = item;
+    if (line.trim() && !lightFields) paragraph.push(item ? line.slice(item[0].length) : line);
+  }
+  finish();
+  return parts;
+}
+
+function checkD(steps, repo, plan, until) {
+  const search = (scope) => git(repo, [
+    '-c', 'submodule.recurse=false', 'grep', ...scope, '--full-name', '--no-color', '--no-heading', '--no-column',
+    '-n', '-z', '-I', '-E', '-e', TAG_SEARCH, '--', '.',
+    // Keep the wildcard separate for the platform-contract lint's comment stripper.
+    ':(exclude)docs/specs/' + '**',
+  ], { until });
+  // The untracked pass also reads tracked paths but can omit those covered by ignore rules.
+  const scans = [search([]), search(['--untracked', '--exclude-standard'])];
+  const inventory = [];
+  const findings = [];
+  if (scans.some((res) => res.failed || (res.status !== 0 && res.status !== 1) || INCOMPLETE_TAG_SCAN.test(res.stderr || ''))) {
+    findings.push('D — tag search did not finish');
+  }
+
+  const planPath = plan && path.resolve(plan).replace(/\\/g, '/');
+  const slug = planPath && PLAN_PATH.test(planPath) ? path.posix.basename(path.posix.dirname(path.posix.dirname(planPath))) : '';
+  const cleanup = steps.map((step) => ({ files: step.cleanupFiles, parts: cleanupParts(step.cleanupLines) }));
+  const seen = new Set();
+  const namesByFile = new Map();
+  const removals = [];
+  const matches = scans.flatMap((res) => [...(res.stdout || '').matchAll(/([^\0]+)\0(\d+)\0([^\n]*)\n/g)]);
+  for (const [record, file, number, line] of matches) {
+    if (seen.has(record)) continue;
+    seen.add(record);
+    const tag = line.slice(line.indexOf(TAG_LABEL)).replace(/\r$/, '');
+    const fields = TAG_FIELDS.exec(tag.slice(TAG_LABEL.length).trim())?.slice(1).map((field) => field.trim());
+    if (fields?.every((field) => TAG_PLACEHOLDER.test(field))) continue;
+    inventory.push(`D — part being removed: ${file}:${number} — ${tag}`);
+    if (!fields) continue;
+    const [part, , removal] = fields;
+    if (!namesByFile.has(file)) namesByFile.set(file, new Set());
+    namesByFile.get(file).add(part.toLowerCase());
+    const id = withoutTrailingPunctuation(removal.split(/\s+/, 1)[0]);
+    if (!id) continue;
+    if (slug === id || slug.startsWith(`${id}-`)) removals.push({ file, part });
+  }
+  for (const { file, part } of removals) {
+    const names = namesByFile.get(file);
+    const partName = part.toLowerCase();
+    const stem = withoutTrailingPunctuation(partName).trimEnd();
+    const matchesStem = (name) => withoutTrailingPunctuation(name).trimEnd() === stem;
+    const uniqueStem = [...names].filter(matchesStem).length === 1;
+    const declared = cleanup.some(({ files, parts }) => files.includes(file) && (
+      parts.has(partName) || (uniqueStem && [...parts].some((name) => !names.has(name) && matchesStem(name)))
+    ));
+    if (declared) continue;
+    findings.push(`D — this feature removes it: ${file} — ${part} — no step deletes the tag`);
+  }
+  return { findings, inventory };
+}
+
 // ---- the plan ----
 
 function checkPlan(text, repo, opts = {}) {
   const steps = parsePlan(text);
-  if (!steps.length) return null;
-  const b = checkB(steps, repo);
+  const until = opts.until ?? Infinity;
+  const b = checkB(steps, repo, until - HOOK_TAG_RESERVE_MS);
+  const d = checkD(steps, repo, opts.plan, until);
   const budget = { until: Date.now() + PLAN_BUDGET_MS };
   const tally = { run: 0, notRun: 0 };
   const findings = [];
@@ -493,7 +598,25 @@ function checkPlan(text, repo, opts = {}) {
     findings.push(...checkA(step), ...b.out[i], ...c.findings);
     notes.push(...c.notes);
   });
-  return { findings, notes, cannot: b.cannot ? [b.cannot] : [], run: tally.run, notRun: tally.notRun };
+  findings.push(...d.findings);
+  const [header] = text.split(/^#{2,6}[ \t]/m, 1);
+  const purpose = header.match(/^\*\*Purpose:\*\*[ \t]*(\S[^\r\n]*)/m)?.[1];
+  if (!purpose) findings.push('no purpose line');
+  else {
+    const marker = /[ \t]*—[ \t]+usable when:[ \t]*/i.exec(purpose);
+    const goal = marker ? purpose.slice(0, marker.index) : purpose;
+    const conditions = marker ? purpose.slice(marker.index + marker[0].length) : '';
+    const missingFields = [...conditions.matchAll(/;[ \t]*missing:[ \t]*([^;—]*)/gi)];
+    const [missingField] = missingFields;
+    const missing = missingField?.[1].trim();
+    if (!goal.trim() || /^(?:\{|missing:)/i.test(goal)) findings.push('purpose line needs a measurable goal');
+    if (!conditions.slice(0, missingField?.index).trim()) findings.push('purpose line needs a usable when: condition');
+    if (missingFields.length !== 1 || !missing || missing.startsWith('{')) {
+      findings.push('purpose line needs one missing: field with none or named missing parts');
+    }
+  }
+  return { findings, notes, inventory: d.inventory, hasSteps: steps.length > 0,
+    cannot: b.cannot ? [b.cannot] : [], run: tally.run, notRun: tally.notRun };
 }
 
 function summaryLine(result) {
@@ -501,11 +624,16 @@ function summaryLine(result) {
     + ' — searches compare with plan-time results; run before the build';
 }
 
-// The work tree's root, or null outside one; a git that cannot run is CannotRun, never "no tree".
-function gitRoot(dir) {
-  const res = git(realPath(dir), ['rev-parse', '--show-toplevel']);
+// The worktree root or null outside a tree. Hook mode can use a .git marker to report a failed scan.
+function gitRoot(dir, until, allowMarkedRoot = false) {
+  const res = git(realPath(dir), ['rev-parse', '--show-toplevel'], { until });
+  if (res.status === 0 && res.stdout.trim()) return realPath(res.stdout.trim());
+  if (allowMarkedRoot) {
+    const markedRoot = treeAbove(dir);
+    if (fs.existsSync(path.join(markedRoot, '.git'))) return markedRoot;
+  }
   if (res.failed) fail(res.failed);
-  return res.status === 0 ? realPath(res.stdout.trim()) : null;
+  return null;
 }
 
 function parseArgs(argv) {
@@ -537,8 +665,8 @@ function cli(argv) {
     const repo = opts.repo ? realPath(opts.repo) : gitRoot(path.dirname(path.resolve(opts.plan)));
     if (!repo) fail(`${path.dirname(opts.plan)} is not inside a git work tree; pass --repo`);
     const result = checkPlan(text, repo, opts);
-    if (!result) fail(`no step found in ${opts.plan}`);
-    for (const line of [...result.findings, ...result.notes, ...result.cannot]) say(line);
+    for (const line of [...result.findings, ...result.notes, ...result.cannot, ...result.inventory]) say(line);
+    if (!result.hasSteps) fail(`no step found in ${opts.plan}`);
     say(summaryLine(result));
     return result.findings.length ? 1 : 0;
   } catch (err) {
@@ -552,17 +680,20 @@ function cli(argv) {
 
 const PLAN_PATH = /(?:^|\/)docs\/specs\/(?:[^/]+\/)+delivery\/plan\.md$/;
 
-// The PostToolUse context for a plan save, or '' when there is nothing to say or a check could not run.
+// Keep time for startup and output outside the shared git deadline.
 function hookContext(evt) {
+  const started = Date.now();
   const ti = (evt && evt.tool_input) || {};
   if (typeof ti.file_path !== 'string' || !ti.file_path) return '';
   const file = path.resolve(evt.cwd || process.cwd(), ti.file_path).replace(/\\/g, '/');
   if (!PLAN_PATH.test(file)) return '';
-  const root = gitRoot(path.dirname(file));
+  const root = gitRoot(path.dirname(file), started + HOOK_ROOT_BUDGET_MS, true);
   if (!root) return '';
-  const result = checkPlan(fs.readFileSync(file, 'utf8'), root, { noRun: true });
-  if (!result || result.cannot.length || !result.findings.length) return '';
-  return [...result.findings, `Run plan-check.js --plan ${file} before the review: it also re-runs the search checks.`].join('\n');
+  const result = checkPlan(fs.readFileSync(file, 'utf8'), root, { noRun: true, plan: file, until: started + HOOK_GIT_BUDGET_MS });
+  const lines = [...result.findings, ...result.cannot, ...result.inventory];
+  if (!lines.length) return '';
+  lines.push(`Run plan-check.js --plan ${file} before the review: it also re-runs the search checks.`);
+  return lines.join('\n');
 }
 
 function hook() {
@@ -581,7 +712,6 @@ function hook() {
         }));
       }
     } catch { /* a plan write is never refused and never answered with an error */ }
-    process.exit(0);
   });
 }
 
