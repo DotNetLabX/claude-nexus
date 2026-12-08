@@ -4,18 +4,7 @@
 
 ![Claude Code plugins](https://img.shields.io/badge/Claude_Code-plugins-D97757) ![Second reviewer: Codex](https://img.shields.io/badge/second_reviewer-Codex-10A37F) ![Stacks: .NET, Vue, Flutter, C++, PHP](https://img.shields.io/badge/stacks-.NET_·_Vue_·_Flutter_·_C++_·_PHP-512BD4) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-```mermaid
-flowchart LR
-    You([You: a one-line request]) --> PO[Product owner<br/>writes the spec]
-    PO -. a question, with its recommendation .-> You
-    PO --> AR[Architect<br/>writes the plan]
-    AR --> CX[Codex<br/>reviews the plan]
-    CX --> DEV[Developer<br/>builds it]
-    DEV --> DC[Architect<br/>done check]
-    DEV --> RV[Reviewer and Codex<br/>code review]
-    DC --> Done([Done, with a summary])
-    RV --> Done
-```
+![How Nexus takes one feature from a one-line request to done: the product owner writes the spec, the architect writes the plan and Codex reviews it, the developer builds it, then the architect's done check and the code review by a reviewer and Codex run side by side](images/team.png)
 
 ## Install
 
@@ -35,9 +24,37 @@ Then ask for a feature with `/nexus:team-lead`, or make a small change with `/ne
 | If you want... | You get... |
 |---|---|
 | **A team, not a chat** | Eight roles that hand work to each other through files you can read. Start at [How a feature moves](#how-a-feature-moves). |
-| **To see what it builds** | A real application its agents built, with every spec, plan and review kept next to the code. See [Built with Nexus](#built-with-nexus). |
+| **To see what it builds** | Three public apps and nine private projects its agents built, the public ones with every spec, plan and review kept next to the code. See [Built with Nexus](#built-with-nexus). |
 | **Your stack** | Free packs for .NET, Vue, Flutter, C++ and PHP — or the language of your choice. See [Free plugins](#free-plugins). |
 | **More than the pipeline** | Paid plugins for rule mining, data analysis, a product owner's lane and whole products built while you are away. See [Go pro](#want-the-end-to-end-experience-go-pro-paid). |
+
+## Built with Nexus
+
+![Screens from the three public apps, cycling: Sprint Rituals' sprint health dashboard, its planning poker room and its retro with the sprint's figures; Reflekt's live retro board and its discussion phase; Fokus's scope change, cycle time and epic views](images/built-with-nexus.webp)
+
+The pictures cycle by themselves. The people, tickets and figures in them are invented.
+
+### Public — open the code, the specs and the reviews
+
+| App | What it is | How Nexus built it |
+|---|---|---|
+| [**Sprint Rituals**](https://github.com/DotNetLabX/sprint-rituals) | One application for a Scrum team: sprint analytics, planning poker and retrospectives on the same sprints, with one sign-in. .NET 10 modular monolith, gRPC between modules, three Vue 3 apps. | Built on Nexus throughout: Fokus and Reflekt were brought in as modules, and Poker was built here. 32 feature folders, plus the 74 records carried over from the two apps. |
+| [**Reflekt**](https://github.com/DotNetLabX/reflekt) | A real-time retrospective board: the team writes, groups and votes in one live room and leaves with assigned action items. .NET, Vue 3, SignalR. | Built by the agent team Nexus grew out of; its last six features ran as one Nexus campaign. |
+| [**Fokus**](https://github.com/DotNetLabX/fokus) | Sprint analytics over Jira: sprint health, scope change, carry-over, cycle time and epics. .NET, Vue 3. | Where the agent team started — Nexus grew out of its setup. Its later features, from F37 on, ran on Nexus. 69 feature folders. |
+
+### Private — no link, but built the same way
+
+| Project | What it is | Feature folders |
+|---|---|---|
+| **Nexus itself** | These plugins, built and changed through their own pipeline; the development repository is private | 570 |
+| An AI knowledge gateway | A .NET service with a Vue front end that answers from a knowledge base and from analytics data through checked SQL | 410 |
+| A mobile field app | A Flutter app with an on-device computer-vision library | 190 |
+| A backend platform | A multi-tenant PHP platform for analytics and reporting | 168 |
+| A product owner's workspace | Feature specs, their delivery records and the lane that turns them into tracker tickets | 128 |
+| A notes pipeline | Turns meetings and chat activity into structured notes several times a day, with nobody driving it | 24 |
+| A computer-vision library | The C++ library inside the mobile app | 20 |
+| An analytics workspace | Business questions and guided exports, answered inside Claude Code through a shared data model | 11 |
+| A documentation hub | The knowledge base, product documentation and feature specs of a product team | about 90 specs |
 
 ## And there is more
 
@@ -54,23 +71,12 @@ Then ask for a feature with `/nexus:team-lead`, or make a small change with `/ne
 
 ## How a feature moves
 
-```
-You → PO (spec) → Architect (plan) → Developer (build)
-    → Architect (done check) + Reviewer (code review), side by side → Done
-```
+The picture at the top shows the path. Around it:
 
 - Eight roles: product owner, architect, developer, reviewer, critic, learner, team lead and solo.
 - The team lead routes every message, so each change of scope passes one place where you can step in.
 - A fix goes back to the developer at most three times before it is escalated.
 - Run the whole pipeline with `/nexus:team-lead`, or take one role yourself — `/nexus:po`, `/nexus:architect`, `/nexus:developer`, `/nexus:reviewer`.
-
-## Built with Nexus
-
-### Reflekt — a live sprint retrospective board
-
-[![The Reflekt board during the Voting phase: three colored columns of grouped cards with vote counts, a running timer and the participants in the room](https://raw.githubusercontent.com/DotNetLabX/reflekt/main/docs/images/board-voting.png)](https://github.com/DotNetLabX/reflekt)
-
-A real-time retro board in .NET 10 and Vue 3: the team writes, groups and votes in one live room, and leaves with assigned action items. Every feature was specified, planned, built and reviewed by Claude Code agents, with the setup that grew into Nexus; its last six features ran as one Nexus campaign. The specs, plans, reviews and lessons are kept next to the code. **[See the repository →](https://github.com/DotNetLabX/reflekt)**
 
 ## The proof
 
